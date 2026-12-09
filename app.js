@@ -90,7 +90,7 @@ function seed(){
     budgetPerStudent:3000,
     courses:{ATM:{name:'โครงการพิเศษทางการแพทย์แผนไทยประยุกต์',code:'ATM64-485'}, RX:{name:'ปัญหาพิเศษทางด้านเภสัชกรรม',code:'PHA62-570'}, SSE:{name:'โครงงานด้านวิทยาศาสตร์การกีฬา',code:'SSE63-381'}},
     categories:['ค่าถ่ายเอกสาร','ค่าเดินทาง','ค่าขอจริยธรรม','ค่าโปสเตอร์','ค่าตัวอย่าง','ค่าตอบแทน subject','ค่าบริการวิเคราะห์/ทดสอบ','ค่าสารเคมี','ค่าวัสดุและอุปกรณ์'],
-    checklist:['ใบเสร็จรับเงิน/บิลเงินสด ที่สมบูรณ์ (ชื่อ-ที่อยู่ผู้ขาย เลขประจำตัวผู้เสียภาษีของผู้ขาย ผู้ซื้อในนามมหาวิทยาลัยวลัยลักษณ์ วันที่ เล่มที่ เลขที่ รายการ จำนวนเงินเป็นตัวเลขและตัวหนังสือ ลายมือชื่อผู้รับเงิน)','กรณีไม่ได้ชำระเป็นเงินสด: สลิปการโอนเงินไปยังผู้ขาย พิมพ์ลงกระดาษ A4','ใบสำคัญรับเงิน พร้อมสำเนาบัตรผู้รับเงิน (ถ้ามี)','ใบรับรองแทนใบเสร็จ ตามแบบฟอร์มมหาวิทยาลัย (ถ้ามี)','แบบ พ.7 ที่กรอกและลงนามแล้ว','ใบสรุปขอเบิก (ใบปะหน้า) ลงนามแล้ว'],
+    checklist:['ใบเสร็จรับเงิน/บิลเงินสด ที่สมบูรณ์ (ชื่อ-ที่อยู่ผู้ขาย เลขประจำตัวผู้เสียภาษีของผู้ขาย ผู้ซื้อในนามมหาวิทยาลัยวลัยลักษณ์ วันที่ เล่มที่ เลขที่ รายการ จำนวนเงินเป็นตัวเลขและตัวหนังสือ ลายมือชื่อผู้รับเงิน)','กรณีไม่ได้ชำระเป็นเงินสด: สลิปการโอนเงินไปยังผู้ขาย พิมพ์ลงกระดาษ A4','ใบสำคัญรับเงิน พร้อมสำเนาบัตรผู้รับเงิน (ถ้ามี)','ใบรับรองแทนใบเสร็จ ตามแบบฟอร์มของการเงิน ลงนามโดยผู้ยื่นเบิก (ถ้ามี)','บิล/ใบเสร็จที่เล็กกว่า A4 แปะลงบนกระดาษ A4 และไม่ใช้กระดาษ Reuse','แบบ พ.7 ที่กรอกและลงนามแล้ว','ใบสรุปขอเบิก (ใบปะหน้า) ลงนามแล้ว'],
     forms:{p7_ATM:'forms/p7-ATM.pdf', p7_RX:'forms/p7-RX.pdf', p7_SSE:'forms/p7-SSE.pdf'},
     reminderDays:7
   };
@@ -155,7 +155,7 @@ function seed(){
 }
 
 /* ---------- data store ---------- */
-function migrate(){ const ck=DB.settings.checklist||[]; if(ck[0]&&ck[0].startsWith('ใบเสร็จรับเงิน/บิลเงินสด (มีชื่อ')){ const fresh=seed().settings.checklist; ck.splice(0,1,fresh[0],fresh[1]); Store.persist(); } }
+function migrate(){ const ck=DB.settings.checklist||[]; if(!ck.some(t=>t.includes('Reuse'))){ DB.settings.checklist=seed().settings.checklist; Store.persist(); } }
 let DB = null, ME = null;
 const Store = {
   async load(){
@@ -501,7 +501,7 @@ function claimEditor(el, c){
     <div class="row between" style="margin-top:12px"><button class="btn g" id="addl">${icon('plus')}เพิ่มใบเสร็จ</button><div style="font-size:20px;font-weight:700">รวม <span class="num" id="tot">${money(claimTotal(c))}</span> บาท</div></div></div>
     <div class="card"><h2>บัญชีรับเงิน</h2><div class="grid g3"><div class="f"><label>ธนาคาร</label><input type="text" id="bk" value="${esc(c.bank.bank)}"></div><div class="f"><label>ชื่อบัญชี</label><input type="text" id="bn" value="${esc(c.bank.name)}"></div><div class="f"><label>หมายเลขบัญชี</label><input type="text" id="bno" value="${esc(c.bank.no)}" inputmode="numeric"></div></div></div>
     <div class="card"><h2>เช็กลิสต์หลักฐาน</h2>${DB.settings.checklist.map((t,i)=>`<label class="check"><input type="checkbox" data-ck="${i}" ${c.checks[i]?'checked':''}> <span>${esc(t)}</span></label>`).join('')}
-    <div class="note o" style="margin-top:10px">ใบเสร็จที่สมบูรณ์ต้องมี <b>เลขประจำตัวผู้เสียภาษีของผู้ขาย</b> และ<b>จำนวนเงินทั้งตัวเลขและตัวหนังสือ</b> · ถ้าไม่ได้ชำระเป็นเงินสด ให้แนบ<b>สลิปการโอนเงินไปยังผู้ขาย พิมพ์ลงกระดาษ A4</b> · <a href="forms/sample-receipt.pdf" target="_blank" rel="noopener">ดูตัวอย่างใบเสร็จที่สมบูรณ์</a></div>
+    <div class="note o" style="margin-top:10px">ใบเสร็จที่สมบูรณ์ต้องมี <b>เลขประจำตัวผู้เสียภาษีของผู้ขาย</b> และ<b>จำนวนเงินทั้งตัวเลขและตัวหนังสือ</b> · ถ้าไม่ได้ชำระเป็นเงินสด ให้แนบ<b>สลิปการโอนเงินไปยังผู้ขาย พิมพ์ลงกระดาษ A4</b> (ชื่อเจ้าของบัญชีไม่ต้องตรงกับผู้รับเงินในบิล) · บิลที่เล็กกว่า A4 ให้<b>แปะลงบนกระดาษ A4</b> · <b>ห้ามใช้กระดาษ Reuse</b> · ใบรับรองแทนใบเสร็จ<b>ผู้ยื่นต้องลงนาม</b> · <a href="forms/sample-receipt.pdf" target="_blank" rel="noopener">ดูตัวอย่างใบเสร็จที่สมบูรณ์</a></div>
     <div class="note" style="margin-top:10px">ค่าใช้จ่ายเบิกได้เฉพาะ ค่าวัสดุ อุปกรณ์ สารเคมี วัตถุดิบ ตัวอย่างอาหาร ค่าน้ำมันรถ ค่าถ่ายเอกสาร — ค่าคู่มือต่าง ๆ ค่าที่พัก ค่าใช้จ่ายเกี่ยวกับการถ่ายรูป เบิกไม่ได้</div></div>
     <div class="row"><button class="btn ${isNew?'o':''}" id="save">${isNew?'ส่งคำขอเบิก':'บันทึก'}</button><a class="btn g" href="#/claims${isNew?'':'/'+c.id}">ยกเลิก</a></div>`;
     const g2=$('#grp'); if(g2) g2.onchange=()=>{c.groupId=g2.value;draw();};
@@ -555,10 +555,10 @@ function claimView(el,c){
   <div class="grid g3" style="margin-bottom:16px"><div class="stat p"><div class="l">ยอดขอเบิก</div><div class="v">${money(claimTotal(c))}</div></div><div class="stat"><div class="l">การเงินอนุมัติ</div><div class="v">${c.approvedAmount!=null?money(c.approvedAmount):'-'}</div></div><div class="stat o"><div class="l">โอนแล้ว (หักงบ)</div><div class="v">${c.status==='transferred'?money(c.transferredAmount):'-'}</div></div></div>
   ${acts?`<div class="row" style="margin-bottom:16px">${acts}</div>`:''}
   <div class="card"><div class="head-row"><h2 style="margin:0">เอกสาร</h2></div><div class="row">
-    <button class="btn g" data-pdf="cover">${icon('dl')}ใบปะหน้า (ใบสรุปขอเบิก)</button>
-    <button class="btn g" data-pdf="p7">${icon('dl')}แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว</button>
+    ${(owner||ME.role==='admin')?`<button class="btn g" data-pdf="cover">${icon('dl')}ใบปะหน้า (ใบสรุปขอเบิก)</button>
+    <button class="btn g" data-pdf="p7">${icon('dl')}แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว</button>`:''}
     ${sci?`<button class="btn g" data-pdf="expense" ${missingRef?'disabled title="ใส่เลขอ้างอิงให้ครบทุกรายการก่อน"':''}>${icon('dl')}Expense form (PDF)</button>`:''}
-  </div>${sci&&missingRef?'<p class="small muted" style="margin:8px 0 0">Expense form ดาวน์โหลดได้เมื่อทุกรายการมีเลขอ้างอิงของมหาวิทยาลัยแล้ว</p>':''}</div>
+  </div>${(owner||ME.role==='admin')?'<p class="small muted" style="margin:8px 0 0">ผู้ยื่นเบิกดาวน์โหลดใบปะหน้าและ พ.7 ไปพิมพ์ ลงนาม แล้วส่งพร้อมเอกสารตัวจริงให้นักวิทย์</p>':''}${sci&&missingRef?'<p class="small muted" style="margin:8px 0 0">Expense form ดาวน์โหลดได้เมื่อทุกรายการมีเลขอ้างอิงของมหาวิทยาลัยแล้ว</p>':''}</div>
   <div class="card"><h2>รายการใบเสร็จ (เรียงตามแบบ Expense form)</h2><div class="tw"><table><thead><tr><th>#</th><th>ประเภท</th><th>วันที่</th><th>รายการ (บริษัท ร้านค้า)</th><th>เล่มที่/เลขที่</th><th>หมวด</th><th class="num">จำนวนเงิน</th><th>เลขอ้างอิง</th></tr></thead><tbody>${L.map((l,i)=>`<tr><td>${i+1}</td><td>${DOC_TYPES[l.docType]}</td><td>${thDate(l.date)}</td><td>${esc(l.vendor)}${l.pay==='transfer'?' <span class="chip o">โอน · แนบสลิป</span>':''}</td><td>${esc(l.book)}</td><td>${esc(l.category)}</td><td class="num">${money(l.amount)}</td><td>${l.uniRef?esc(l.uniRef):'<span class="chip warn">รอนักวิทย์</span>'}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="6" class="right">รวม</td><td class="num">${money(claimTotal(c))}</td><td></td></tr></tfoot></table></div></div>
   <div class="grid g2"><div class="card"><h2>บัญชีรับเงิน</h2><p style="margin:0">${esc(c.bank.bank)}<br>ชื่อบัญชี ${esc(c.bank.name)}<br>เลขที่ ${esc(c.bank.no)}</p></div>
   <div class="card"><h2>ประวัติ</h2><ul class="hist">${c.history.map(h=>`<li><b>${thDateTime(h.at)}</b> · ${esc(uname(h.by))}<br>${esc(h.a)}</li>`).join('')}</ul></div></div>`;
