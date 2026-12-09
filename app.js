@@ -177,26 +177,26 @@ function seed(){
       approvedAmount:null,transferredAmount:0,checks:[true,true,false,true,true],
       history:[{at:ago(2),by:'s6',a:'ยื่นเบิก'}]}
   ];
-  return {settings:S, users:U, groups:G, items:I, loans:L, claims:C, mail:[], profileReqs:[], docs:[
+  return {settings:S, users:U, groups:G, items:I, loans:L, claims:C, requests:[], mail:[], profileReqs:[], docs:[
     {id:'d1',name:'ใบรับรองแทนใบเสร็จรับเงิน (ตัวอย่าง — รอไฟล์จริง)',url:'',note:'Admin อัปโหลดไฟล์ได้ที่หน้านี้'}
   ], seq:{}, meta:{createdAt:nowIso(), version:CFG.VERSION}};
 }
 
 /* ---------- data store ---------- */
-function migrate(){ if(!DB.settings.years){ DB.settings.years=[{year:2569,open:true}]; Store.persist(); } DB.settings.forms=DB.settings.forms||{}; if(!DB.settings.forms.cert){ DB.settings.forms.cert='forms/cert-receipt.pdf'; Store.persist(); } const ck=DB.settings.checklist||[]; if(!ck.some(t=>t.includes('Reuse'))){ DB.settings.checklist=seed().settings.checklist; Store.persist(); } }
+function migrate(){ if(!DB.requests){ DB.requests=[]; } if(window.ensureRequests) ensureRequests(); if(!DB.settings.years){ DB.settings.years=[{year:2569,open:true}]; Store.persist(); } DB.settings.forms=DB.settings.forms||{}; if(!DB.settings.forms.cert){ DB.settings.forms.cert='forms/cert-receipt.pdf'; Store.persist(); } const ck=DB.settings.checklist||[]; if(!ck.some(t=>t.includes('Reuse'))){ DB.settings.checklist=seed().settings.checklist; Store.persist(); } }
 let DB = null, ME = null;
 const Store = {
   async load(){
     if(DEMO){ try{ DB = JSON.parse(localStorage.getItem(LS_DB)); }catch(e){} if(!DB||!DB.settings){ DB = seed(); this.persist(); } migrate(); return; }
     const tok=(JSON.parse(localStorage.getItem(LS_SES)||'{}')).token;
-    if(!tok){ DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],seq:{},meta:{}}; return; }
-    try{ const r = await api('load',{}); DB = r.db; }catch(e){ localStorage.removeItem(LS_SES); DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],seq:{},meta:{}}; }
+    if(!tok){ DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],seq:{},meta:{}}; return; }
+    try{ const r = await api('load',{}); DB = r.db; }catch(e){ localStorage.removeItem(LS_SES); DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],seq:{},meta:{}}; }
   },
   persist(){ if(DEMO){ try{ localStorage.setItem(LS_DB, JSON.stringify(DB)); }catch(e){ toast('พื้นที่เก็บข้อมูลในเครื่องเต็ม'); } } },
   async put(table,row){ const arr=DB[table]; const i=arr.findIndex(x=>x.id===row.id); if(i>=0) arr[i]=row; else arr.push(row); this.persist(); if(!DEMO) await api('put',{table,row}); return row; },
   async del(table,id){ DB[table]=DB[table].filter(x=>x.id!==id); this.persist(); if(!DEMO) await api('del',{table,id}); },
   async setSettings(s){ DB.settings=s; this.persist(); if(!DEMO) await api('settings',{settings:s}); },
-  async nextSeq(key){ if(!DEMO){ const r=await api('seq',{key}); return r.n; } const ex=Math.max(0,...DB.claims.filter(c=>(c.ref||'').startsWith(key+'-')).map(c=>Number(c.ref.slice(key.length+1))||0)); DB.seq[key]=Math.max(DB.seq[key]||0,ex)+1; this.persist(); return DB.seq[key]; }
+  async nextSeq(key){ if(!DEMO){ const r=await api('seq',{key}); return r.n; } const ex=Math.max(0,...[...DB.claims,...(DB.requests||[])].filter(c=>(c.ref||'').startsWith(key+'-')).map(c=>Number(c.ref.slice(key.length+1))||0)); DB.seq[key]=Math.max(DB.seq[key]||0,ex)+1; this.persist(); return DB.seq[key]; }
 };
 async function api(action, payload){
   const tok = (JSON.parse(localStorage.getItem(LS_SES)||'{}')).token||'';
@@ -278,7 +278,7 @@ function nav(){
 }
 function badgeFor(k){
   if(k==='claims'&&myRole()==='sci'){ const n=DB.claims.filter(c=>{const g=group(c.groupId);return g&&g.sciId===ME.id&&['submitted','fin_returned'].includes(c.status);}).length; return n?`<span class="badge">${n}</span>`:''; }
-  if(k==='loans'&&(myRole()==='sci')){ const n=DB.loans.filter(l=>l.owner===ME.id&&l.status==='requested').length; return n?`<span class="badge">${n}</span>`:''; }
+  if(k==='loans'&&(myRole()==='sci')){ const n=(DB.requests||[]).filter(q=>q.sciId===ME.id&&['submitted','accepted'].includes(q.status)).length; return n?`<span class="badge">${n}</span>`:''; }
   if(k==='users'&&myRole()==='admin'){ const n=DB.profileReqs.filter(p=>p.status==='pending').length; return n?`<span class="badge">${n}</span>`:''; }
   return '';
 }
@@ -361,10 +361,10 @@ PAGES.home = el => {
   let html = `<h1>สวัสดี ${esc(ME.name)}</h1><p class="sub">${esc(ROLES[r])}${DEMO?' · โหมดทดลอง':''}</p>`;
   const todo=[];
   if(r==='sci'){
-    const nReq=DB.loans.filter(l=>l.owner===ME.id&&l.status==='requested').length;
+    const nReq=(DB.requests||[]).filter(q=>q.sciId===ME.id&&['submitted','accepted'].includes(q.status)).length;
     const nClaim=DB.claims.filter(c=>{const g=group(c.groupId);return g&&g.sciId===ME.id&&['submitted','received','fin_returned','finance','approved'].includes(c.status);}).length;
     const nOut=DB.loans.filter(l=>{const g=group(l.groupId);return g&&g.sciId===ME.id&&l.status==='issued';}).length;
-    html+=`<div class="grid g3" style="margin-bottom:16px"><a class="stat p" href="#/loans" style="text-decoration:none;color:inherit"><div class="l">คำขอยืม/เบิกรออนุมัติ</div><div class="v">${nReq}</div></a><a class="stat o" href="#/claims" style="text-decoration:none;color:inherit"><div class="l">เงินสดย่อยที่ต้องดำเนินการ</div><div class="v">${nClaim}</div></a><a class="stat" href="#/loans" style="text-decoration:none;color:inherit"><div class="l">ของที่กลุ่มยังไม่คืน</div><div class="v">${nOut}</div></a></div>`;
+    html+=`<div class="grid g3" style="margin-bottom:16px"><a class="stat p" href="#/loans" style="text-decoration:none;color:inherit"><div class="l">ใบเบิก/ยืมที่ต้องดำเนินการ</div><div class="v">${nReq}</div></a><a class="stat o" href="#/claims" style="text-decoration:none;color:inherit"><div class="l">เงินสดย่อยที่ต้องดำเนินการ</div><div class="v">${nClaim}</div></a><a class="stat" href="#/loans" style="text-decoration:none;color:inherit"><div class="l">ของที่กลุ่มยังไม่คืน</div><div class="v">${nOut}</div></a></div>`;
   }
   if(['admin','exec','head'].includes(r)){
     const all=DB.groups.map(budget);
@@ -412,11 +412,12 @@ function loanTable(L, approveMode){
     const it=loanItem(l), g=group(l.groupId)||{}; const s=LOAN_ST[l.status]||{t:l.status};
     const isOwner=l.owner===ME.id||r==='admin', isCheck=(g.sciId===ME.id)||(g.staffIds||[]).includes(ME.id)||r==='admin';
     let acts='';
-    if(l.status==='requested'&&isOwner) acts=`<button class="btn sm" data-loan="${l.id}" data-a="issue">${it.type==='วัสดุถาวร'||it.type==='ครุภัณฑ์'?'อนุมัติให้ยืม':'จ่ายของ'}</button> <button class="btn sm d" data-loan="${l.id}" data-a="reject">ไม่อนุมัติ</button>`;
+    const rq=(DB.requests||[]).find(q=>q.id===l.reqId);
+    if(l.status==='requested') acts=rq?`<a class="btn sm g" href="#/loans/r/${rq.id}">เปิดใบเบิก</a>`:'';
     else if(l.status==='issued'&&isCheck) acts=`<button class="btn sm" data-loan="${l.id}" data-a="return">รับคืน</button> <button class="btn sm g" data-loan="${l.id}" data-a="damaged">ชำรุด</button> <button class="btn sm g" data-loan="${l.id}" data-a="lost">สูญหาย</button>`;
     else if(l.status==='dispensed'&&it.type==='วัสดุสิ้นเปลือง'&&isCheck) acts=`<button class="btn sm g" data-loan="${l.id}" data-a="failed">แจ้งเสีย</button>`;
     else if(['damaged','lost'].includes(l.status)&&isCheck) acts=`<button class="btn sm g" data-loan="${l.id}" data-a="buyback">ซื้อคืนแล้ว</button>`;
-    return `<tr><td>${thDate(l.at)}</td><td>${esc(g.code||'-')}</td><td>${esc(it.name)} <span class="muted small">${esc(it.size||'')}</span>${it.custom?' <span class="chip warn">พิมพ์เอง</span>':''}${l.custom&&l.custom.note?`<div class="small muted">หมายเหตุ: ${esc(l.custom.note)}</div>`:''}${l.note?`<div class="small muted">${esc(l.note)}</div>`:''}</td><td>${esc(it.type)}</td><td class="num">${l.qty} ${esc(it.unit)}</td><td>${esc(uname(l.owner))}</td><td><span class="chip ${s.c||''}">${s.t}</span></td><td class="num">${l.cost?money(l.cost):'-'}</td><td class="act">${acts}</td></tr>`; }).join('')}</tbody></table></div>`;
+    const rqx=(DB.requests||[]).find(q=>q.id===l.reqId); return `<tr><td>${thDate(l.at)}${rqx?`<div class="small"><a href="#/loans/r/${rqx.id}">${esc(rqx.ref)}</a></div>`:''}</td><td>${esc(g.code||'-')}</td><td>${esc(it.name)} <span class="muted small">${esc(it.size||'')}</span>${it.custom?' <span class="chip warn">พิมพ์เอง</span>':''}${l.custom&&l.custom.note?`<div class="small muted">หมายเหตุ: ${esc(l.custom.note)}</div>`:''}${l.note?`<div class="small muted">${esc(l.note)}</div>`:''}</td><td>${esc(it.type)}</td><td class="num">${l.qty} ${esc(it.unit)}</td><td>${esc(uname(l.owner))}</td><td><span class="chip ${s.c||''}">${s.t}</span></td><td class="num">${l.cost?money(l.cost):'-'}</td><td class="act">${acts}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 async function loanAction(id, a){
   const l=DB.loans.find(x=>x.id===id); const it=loanItem(l); const log=(t)=>{l.log=l.log||[]; l.log.push({at:nowIso(),by:ME.id,a:t});};
@@ -496,8 +497,8 @@ PAGES.store = el => {
       await Store.put('items',Object.assign(ex||{id:uid('it'),owner},{name:r[0].trim(),size:(r[1]||'').trim(),unit:(r[2]||'').trim(),type,price:Number(r[4])||0})); n++; }
     toast(`นำเข้า ${n} รายการ`); rerender(); };
   const edit=x=>{ x=x||{id:uid('it'),owner,name:'',size:'',unit:'',type:ty!=='all'?ty:'วัสดุสิ้นเปลือง',price:0,qty:0};
-    const m=modal(x.name?'แก้ไขรายการ':'เพิ่มรายการ',`<div class="grid g2"><div class="f"><label>ชื่อรายการ</label><input id="n" type="text" value="${esc(x.name)}"></div><div class="f"><label>ขนาด</label><input id="s" type="text" value="${esc(x.size)}"></div><div class="f"><label>หน่วย</label><input id="u" type="text" value="${esc(x.unit)}"></div><div class="f"><label>ประเภท</label><select id="t">${ITEM_TYPES.map(t=>`<option ${t===x.type?'selected':''}>${t}</option>`).join('')}</select></div><div class="f"><label>ราคาต่อหน่วย (บาท)</label><input id="p" type="number" step="0.01" value="${x.price}"></div></div>`,{foot:`<button class="btn" data-ok>บันทึก</button>`});
-    $('[data-ok]',m.el).onclick=async()=>{ const n=$('#n',m.el).value.trim(); if(!n) return; Object.assign(x,{name:n,size:$('#s',m.el).value.trim(),unit:$('#u',m.el).value.trim(),type:$('#t',m.el).value,price:Number($('#p',m.el).value)||0}); await Store.put('items',x); m.close(); rerender(); }; };
+    const m=modal(x.name?'แก้ไขรายการ':'เพิ่มรายการ',`<div class="grid g2"><div class="f"><label>ชื่อรายการ</label><input id="n" type="text" value="${esc(x.name)}"></div><div class="f"><label>ขนาด</label><input id="s" type="text" value="${esc(x.size)}"></div><div class="f"><label>หน่วย</label><input id="u" type="text" value="${esc(x.unit)}"></div><div class="f"><label>ประเภท</label><select id="t">${ITEM_TYPES.map(t=>`<option ${t===x.type?'selected':''}>${t}</option>`).join('')}</select></div><div class="f"><label>ราคาต่อหน่วย (บาท)</label><input id="p" type="number" step="0.01" value="${x.price}"></div><div class="f"><label>สูตรเคมี (สารเคมี)</label><input id="fo" type="text" value="${esc(x.formula||'')}" placeholder="เช่น C2H5OH"></div><div class="f"><label>Barcode (ครุภัณฑ์)</label><input id="bc" type="text" value="${esc(x.barcode||'')}"></div></div>`,{foot:`<button class="btn" data-ok>บันทึก</button>`});
+    $('[data-ok]',m.el).onclick=async()=>{ const n=$('#n',m.el).value.trim(); if(!n) return; Object.assign(x,{name:n,size:$('#s',m.el).value.trim(),unit:$('#u',m.el).value.trim(),type:$('#t',m.el).value,price:Number($('#p',m.el).value)||0,formula:$('#fo',m.el).value.trim()||undefined,barcode:$('#bc',m.el).value.trim()||undefined}); await Store.put('items',x); m.close(); rerender(); }; };
   $('#add').onclick=()=>edit(null);
   $$('[data-ed]').forEach(b=>b.onclick=()=>edit(DB.items.find(x=>x.id===b.dataset.ed)));
   $$('[data-del]').forEach(b=>b.onclick=async()=>{ if(await confirmBox('ลบรายการ','ลบรายการนี้ออกจากคลัง?','ลบ')){ await Store.del('items',b.dataset.del); rerender(); } });
@@ -820,8 +821,9 @@ PAGES.about = el => {
 };
 
 /* ---------- boot ---------- */
-(async function boot(){
+async function boot(){
   try{ await Store.load(); }catch(e){ $('#app').innerHTML=`<div class="boot">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message)}</div>`; return; }
   loadSession(); if(!location.hash) location.hash='#/home'; render();
   if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
-})();
+}
+window.addEventListener('DOMContentLoaded', boot);
