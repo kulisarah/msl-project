@@ -9,7 +9,7 @@
  * 4) นำลิงก์ Web app ไปใส่ใน config.js (BACKEND_URL) ของหน้าแอป
  */
 const ADMIN_EMAIL = 'admin@example.com';   // อีเมลผู้ดูแลระบบคนแรก (รหัสผ่านเริ่มต้น 0000)
-const TABLES = ['users','groups','items','loans','claims','requests','trainings','mail','profileReqs','docs'];
+const TABLES = ['users','groups','items','loans','claims','requests','trainings','notifs','mail','profileReqs','docs'];
 const SESSION_HOURS = 12;
 
 function setup(){
@@ -83,6 +83,7 @@ function checkWrite_(me,t,row){
   if(me.has('admin')||me.has('sci')) return;
   if(t==='users' && row.id===me.id) return;
   if(t==='profileReqs' && row.uid===me.id) return;
+  if(t==='notifs') return;
   if(t==='claims' || t==='loans' || t==='requests' || t==='trainings'){ const g=readTable_('groups').find(x=>x.id===row.groupId); if(g && (g.members.indexOf(me.id)>=0 || g.advisorId===me.id || (g.staffIds||[]).indexOf(me.id)>=0)) return; }
   throw new Error('ไม่มีสิทธิ์บันทึกข้อมูลนี้');
 }

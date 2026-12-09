@@ -62,14 +62,17 @@ function trainingView(el,t){
   let acts='';
   if(isSci&&t.status==='submitted') acts=`<button class="btn" data-a="pick">รับงาน · เลือกช่วงเวลา</button><button class="btn g" data-a="propose">ทั้ง 3 ช่วงไม่สะดวก · เสนอเวลาใหม่</button><button class="btn g" data-a="forward">ส่งต่อให้ผู้ดูแลเครื่อง</button>`;
   if(isSci&&t.status==='selected') acts=`<button class="btn o" data-a="confirm">ยืนยันนัดหมาย</button><button class="btn g" data-a="propose">เสนอเวลาใหม่</button>`;
-  if(isSci&&t.status==='confirmed') acts=`<button class="btn" data-a="complete">สรุปผลการอบรม</button><button class="btn g" data-a="propose">เลื่อนนัด (เสนอเวลาใหม่)</button>`;
-  if(isUser&&!['completed','cancelled','confirmed'].includes(t.status)) acts+=`<button class="btn d" data-a="cancel">ยกเลิก</button>`;
+  if(isSci&&t.status==='confirmed') acts=`<button class="btn" data-a="complete">สรุปผลการอบรม</button>`;
+  if((isSci||isUser)&&t.status==='confirmed') acts+=`<button class="btn o" data-a="emergency">ยกเลิกนัดฉุกเฉิน · ขอนัดใหม่</button>`;
+  if((isSci||isUser)&&!['completed','cancelled'].includes(t.status)) acts+=`<button class="btn d" data-a="cancel">ยกเลิกคำขอ</button>`;
   el.innerHTML=`<a href="#/training" class="small">← นัดสอนเครื่องมือ</a>
   <div class="head-row" style="margin-top:6px"><div><h1>${esc(t.instrument)}</h1><p class="sub" style="margin:0">${esc(t.ref)} · กลุ่ม ${esc(g.code)} · แจ้งโดย ${esc(uname(t.requestedBy))} · ${thDateTime(t.createdAt)}</p></div><span class="chip ${s.c}" style="font-size:15px">${s.t}</span></div>
   ${t.status!=='cancelled'?`<div class="steps">${['แจ้งขอ / เลือกเวลา','เลือกเวลาแล้ว','ยืนยันนัด','สรุปผลอบรม'].map((k,i)=>`<div class="${i<idx?'done':i===idx?'cur':''}">${k}</div>`).join('')}</div>`:''}
   ${t.status==='confirmed'||t.status==='completed'?`<div class="card" style="border-color:var(--ok)"><h2>นัดหมาย: ${slotTxt(t.chosen)}</h2><p style="margin:0">ผู้สอน ${esc(uname(t.sciId))}${t.place?' · สถานที่ '+esc(t.place):''}</p>
     ${t.opt&&t.opt.booking?`<div class="note o" style="margin-top:10px">กรุณาจองเครื่องผ่านระบบจองเครื่องมือของ CSE: <a href="${esc(t.opt.bookingUrl)}" target="_blank" rel="noopener">${esc(t.opt.bookingUrl)}</a></div>`:''}
     ${t.opt&&t.opt.prepare?`<p><b>สิ่งที่ต้องเตรียมมา:</b> ${esc(t.opt.prepare)}</p>`:''}${t.opt&&t.opt.note?`<p><b>หมายเหตุ:</b> ${esc(t.opt.note)}</p>`:''}</div>`:''}
+  ${t.status==='cancelled'&&t.cancel?`<div class="note o"><b>ยกเลิกโดย ${esc(uname(t.cancel.by))}</b> · ${thDateTime(t.cancel.at)} — ${esc(t.cancel.why)}</div>`:''}
+  ${(t.reschedules||[]).length&&!['confirmed','completed'].includes(t.status)?`<div class="note o"><b>ยกเลิกนัดฉุกเฉินล่าสุด</b> โดย ${esc(uname(t.reschedules[t.reschedules.length-1].by))}: ${esc(t.reschedules[t.reschedules.length-1].why)} (นัดเดิม ${slotTxt(t.reschedules[t.reschedules.length-1].old)})</div>`:''}
   ${t.result?`<div class="card" style="border-color:var(--ok);background:var(--okbg)"><h2>ผลการอบรม</h2><p style="margin:0">${t.result.members.map(uname).map(esc).join(', ')} <b>ผ่านการอบรมการใช้งานเครื่อง ${esc(t.instrument)} แล้ว</b> เมื่อ ${thDate(t.result.date)}${t.result.selfUse?' · อนุญาตให้ใช้งานด้วยตนเองได้ในครั้งถัดไป':''}${t.result.note?'<br>'+esc(t.result.note):''}</p></div>`:''}
   <div class="grid g2"><div class="card"><h2>ข้อมูลที่แจ้ง</h2><p style="margin:0">ผู้เข้าอบรม: ${(t.attendees||[]).map(uname).map(esc).join(', ')}${t.purpose?'<br>วัตถุประสงค์: '+esc(t.purpose):''}${t.conditions?'<br>สภาวะที่ใช้งาน: '+esc(t.conditions):''}<br>นักวิทย์ผู้รับเรื่อง: <b>${esc(uname(t.sciId))}</b>${owner&&owner!==t.sciId?`<br><span class="small" style="color:var(--warn)">ผู้ดูแลเครื่องตามคลัง: ${esc(uname(owner))}</span>`:''}</p></div>
   <div class="card"><h2>ช่วงเวลา</h2><p class="small muted" style="margin-top:-6px">ที่ผู้แจ้งเสนอ</p><ol style="margin:0">${t.slots.map(x=>`<li>${slotTxt(x)}</li>`).join('')}</ol>
@@ -111,6 +114,27 @@ function trainingView(el,t){
         for(const id of mem){ const u=user(id); u.trainings=(u.trainings||[]).filter(x=>x.trainingId!==t.id); u.trainings.push({instrument:t.instrument,date,sciId:ME.id,selfUse:su,trainingId:t.id}); await Store.put('users',u); }
         H(`สรุปผล: ${mem.map(uname).join(', ')} ผ่านการอบรมการใช้งานเครื่อง ${t.instrument} แล้ว (${thDate(date)})${su?' อนุญาตให้ใช้งานด้วยตนเองได้ในครั้งถัดไป':''}`);
         await sendMail(mem,`[MSL-Project] ผ่านการอบรมการใช้งานเครื่อง ${t.instrument}`,`ผ่านการอบรมการใช้งานเครื่อง ${t.instrument} แล้ว เมื่อ ${thDate(date)}${su?'\nอนุญาตให้ใช้งานด้วยตนเองได้ในครั้งถัดไป':''}\nผู้สอน: ${ME.name}`); m.close(); await save('บันทึกผลการอบรมแล้ว'); }; return; }
-    if(a==='cancel'){ if(!await confirmBox('ยกเลิก','ยกเลิกคำขอนัดสอนนี้?','ยกเลิก')) return; t.status='cancelled'; H('ยกเลิก'); await save(); }
+    if(a==='cancel'){ const why=await promptBox('ยกเลิกคำขอนัดสอน','เหตุผลที่ยกเลิก',{type:'textarea'}); if(why===null) return; const was=t.status; t.status='cancelled'; t.cancel={by:ME.id,at:nowIso(),why}; H('ยกเลิกคำขอ — '+why);
+      await sendMail(isSci?users:[t.sciId],`[MSL-Project] ยกเลิกคำขอนัดสอน ${t.instrument}`,`${t.ref}
+ยกเลิกโดย ${ME.name}${was==='confirmed'&&t.chosen?'\nนัดเดิม: '+slotTxt(t.chosen):''}
+เหตุผล: ${why}`); await save('ยกเลิกแล้ว'); }
+    if(a==='emergency'){ const dd=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10); const n=isSci?'เสนอช่วงเวลาใหม่ที่สะดวก (1–3 ช่วง) ให้ผู้แจ้งเลือก':'กำหนดช่วงเวลาใหม่ที่สะดวก 3 ช่วง';
+      const m=modal('ยกเลิกนัดฉุกเฉิน · ขอนัดใหม่',`<p style="margin-top:0">นัดเดิม: <b>${slotTxt(t.chosen)}</b></p><div class="f"><label>เหตุผลที่ต้องยกเลิกนัด *</label><input type="text" id="ew" placeholder="เช่น เครื่องเสีย / ติดภารกิจด่วน / ป่วย"></div><p class="small muted">${n}</p>
+        <div class="grid g3">${[1,2,3].map(i=>`<div><b>ช่วงที่ ${i}</b><div class="f"><label>วันที่</label><input type="date" id="ed${i}" value="${dd(i+2)}"></div><div class="f"><label>เวลา</label><input type="time" id="et${i}" value="${i===2?'13:30':'09:30'}"></div></div>`).join('')}</div>`,{foot:`<button class="btn o" data-ok>ยกเลิกนัดเดิม และส่งเวลาใหม่</button>`});
+      $('[data-ok]',m.el).onclick=async()=>{ const why=$('#ew',m.el).value.trim(); if(!why){ toast('ระบุเหตุผล'); return; }
+        const sl=[1,2,3].map(i=>({date:$('#ed'+i,m.el).value,time:$('#et'+i,m.el).value})).filter(x=>x.date&&x.time);
+        if(isSci?!sl.length:sl.length<3){ toast(isSci?'ใส่อย่างน้อย 1 ช่วง':'กำหนดให้ครบ 3 ช่วง'); return; }
+        const old=t.chosen; t.reschedules=(t.reschedules||[]).concat({by:ME.id,at:nowIso(),why,old}); t.chosen=null;
+        if(isSci){ t.sciSlots=sl; t.note='ยกเลิกนัดเดิม: '+why; t.status='proposed'; } else { t.slots=sl; t.sciSlots=[]; t.note=''; t.status='submitted'; }
+        H(`ยกเลิกนัดฉุกเฉิน (${slotTxt(old)}) — ${why} · ${isSci?'นักวิทย์เสนอเวลาใหม่':'ผู้แจ้งเสนอเวลาใหม่ 3 ช่วง'}`);
+        await sendMail(isSci?users:[t.sciId],`[MSL-Project] ยกเลิกนัดฉุกเฉิน · ขอนัดใหม่: ${t.instrument}`,`${t.ref}
+นัดเดิม ${slotTxt(old)} ถูกยกเลิกโดย ${ME.name}
+เหตุผล: ${why}
+
+ช่วงเวลาใหม่ที่เสนอ:
+${sl.map((x,i)=>`${i+1}. ${slotTxt(x)}`).join('\n')}
+
+${isSci?'กรุณาเข้าระบบเพื่อเลือก 1 ช่วง':'กรุณาเข้าระบบเพื่อเลือกช่วงเวลาหรือเสนอเวลาใหม่'}`);
+        m.close(); await save('ยกเลิกนัดเดิมแล้ว ส่งเวลาใหม่ให้อีกฝ่าย'); }; }
   });
 }

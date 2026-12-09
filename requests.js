@@ -235,7 +235,7 @@ function requestView(el, q){
     await saveAll();
   });
   $$('[data-q]').forEach(b=>b.onclick=async()=>{ const a=b.dataset.q; collect();
-    if(a==='accept'){ q.status='accepted'; q.note=''; H('นักวิทย์รับงาน'); }
+    if(a==='accept'){ q.status='accepted'; q.note=''; H('นักวิทย์รับงาน'); await notify(reqUsers(q),`${q.ref} นักวิทย์รับงานแล้ว · กำลังจัดเตรียม`,'#/loans/r/'+q.id); }
     else if(a==='forward'){
       const others=DB.users.filter(u=>isSci(u)&&u.id!==q.sciId);
       const m=modal('ส่งต่อใบเบิกทั้งใบ',`<div class="f"><label>ส่งต่อให้</label><select id="to">${others.map(u=>`<option value="${u.id}">${esc(u.name)}${unitLabel(u)?' — '+esc(unitLabel(u)):''}</option>`).join('')}</select></div><div class="f"><label>หมายเหตุ</label><input type="text" id="why"></div>`,{foot:`<button class="btn" data-ok>ส่งต่อ</button>`});
@@ -254,7 +254,7 @@ function requestView(el, q){
       return; }
     else if(a==='saveret'){ for(const inp of $$('[data-ret]')){ const l=L.find(x=>x.id===inp.dataset.ret); const rq=Math.min(l.qty,Math.max(0,Number(inp.value)||0)); const base=l.issuedCost??l.cost; l.returnedQty=rq; l.cost=Math.round(base*(l.qty-rq)/l.qty*100)/100; } H('บันทึกจำนวนคืน (เหลือใช้)'); }
     else if(a==='saveafter'){ H('บันทึกปริมาณหลังใช้'); }
-    else if(a==='close'){ if(L.some(l=>l.status==='issued')){ toast('ยังมีของที่ยังไม่คืน'); return; } if(q.form==='consumable'){ for(const inp of $$('[data-ret]')){ const l=L.find(x=>x.id===inp.dataset.ret); const rq=Math.min(l.qty,Math.max(0,Number(inp.value)||0)); const base=l.issuedCost??l.cost; l.returnedQty=rq; l.cost=Math.round(base*(l.qty-rq)/l.qty*100)/100; } } q.status='closed'; q.closedAt=nowIso(); H('ปิดงาน'); }
+    else if(a==='close'){ if(L.some(l=>l.status==='issued')){ toast('ยังมีของที่ยังไม่คืน'); return; } if(q.form==='consumable'){ for(const inp of $$('[data-ret]')){ const l=L.find(x=>x.id===inp.dataset.ret); const rq=Math.min(l.qty,Math.max(0,Number(inp.value)||0)); const base=l.issuedCost??l.cost; l.returnedQty=rq; l.cost=Math.round(base*(l.qty-rq)/l.qty*100)/100; } } q.status='closed'; q.closedAt=nowIso(); H('ปิดงาน'); await notify(reqUsers(q),`${q.ref} ปิดงานแล้ว`,'#/loans/r/'+q.id); }
     await saveAll();
   });
 }

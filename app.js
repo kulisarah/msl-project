@@ -75,6 +75,7 @@ const IC = {
   dl:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
   up:'<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3"/>'
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[n]||''}</svg>`;
@@ -178,20 +179,20 @@ function seed(){
       approvedAmount:null,transferredAmount:0,checks:[true,true,false,true,true],
       history:[{at:ago(2),by:'s6',a:'ยื่นเบิก'}]}
   ];
-  return {settings:S, users:U, groups:G, items:I, loans:L, claims:C, requests:[], trainings:[], mail:[], profileReqs:[], docs:[
+  return {settings:S, users:U, groups:G, items:I, loans:L, claims:C, requests:[], trainings:[], notifs:[], mail:[], profileReqs:[], docs:[
     {id:'d1',name:'ใบรับรองแทนใบเสร็จรับเงิน (ตัวอย่าง — รอไฟล์จริง)',url:'',note:'Admin อัปโหลดไฟล์ได้ที่หน้านี้'}
   ], seq:{}, meta:{createdAt:nowIso(), version:CFG.VERSION}};
 }
 
 /* ---------- data store ---------- */
-function migrate(){ if(!DB.requests){ DB.requests=[]; } if(!DB.trainings){ DB.trainings=[]; } if(!DB.settings.bookingUrl){ DB.settings.bookingUrl='https://cseweb.wu.ac.th/equipment_database_cse/'; } if(window.ensureRequests) ensureRequests(); if(!DB.settings.years){ DB.settings.years=[{year:2569,open:true}]; Store.persist(); } DB.settings.forms=DB.settings.forms||{}; if(!DB.settings.forms.cert){ DB.settings.forms.cert='forms/cert-receipt.pdf'; Store.persist(); } const ck=DB.settings.checklist||[]; if(!ck.some(t=>t.includes('Reuse'))){ DB.settings.checklist=seed().settings.checklist; Store.persist(); } }
+function migrate(){ if(!DB.notifs){ DB.notifs=[]; } if(!DB.requests){ DB.requests=[]; } if(!DB.trainings){ DB.trainings=[]; } if(!DB.settings.bookingUrl){ DB.settings.bookingUrl='https://cseweb.wu.ac.th/equipment_database_cse/'; } if(window.ensureRequests) ensureRequests(); if(!DB.settings.years){ DB.settings.years=[{year:2569,open:true}]; Store.persist(); } DB.settings.forms=DB.settings.forms||{}; if(!DB.settings.forms.cert){ DB.settings.forms.cert='forms/cert-receipt.pdf'; Store.persist(); } const ck=DB.settings.checklist||[]; if(!ck.some(t=>t.includes('Reuse'))){ DB.settings.checklist=seed().settings.checklist; Store.persist(); } }
 let DB = null, ME = null;
 const Store = {
   async load(){
     if(DEMO){ try{ DB = JSON.parse(localStorage.getItem(LS_DB)); }catch(e){} if(!DB||!DB.settings){ DB = seed(); this.persist(); } migrate(); return; }
     const tok=(JSON.parse(localStorage.getItem(LS_SES)||'{}')).token;
-    if(!tok){ DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],trainings:[],seq:{},meta:{}}; return; }
-    try{ const r = await api('load',{}); DB = r.db; }catch(e){ localStorage.removeItem(LS_SES); DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],trainings:[],seq:{},meta:{}}; }
+    if(!tok){ DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],trainings:[],notifs:[],seq:{},meta:{}}; return; }
+    try{ const r = await api('load',{}); DB = r.db; }catch(e){ localStorage.removeItem(LS_SES); DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],trainings:[],notifs:[],seq:{},meta:{}}; }
   },
   persist(){ if(DEMO){ try{ localStorage.setItem(LS_DB, JSON.stringify(DB)); }catch(e){ toast('พื้นที่เก็บข้อมูลในเครื่องเต็ม'); } } },
   async put(table,row){ const arr=DB[table]; const i=arr.findIndex(x=>x.id===row.id); if(i>=0) arr[i]=row; else arr.push(row); this.persist(); if(!DEMO) await api('put',{table,row}); return row; },
@@ -234,7 +235,15 @@ function budget(g){
 }
 const claimTotal = c => sum(c.lines, l=>l.amount);
 function canEditClaimAsSci(c){ const g=group(c.groupId); return myRole()==='admin' || (myRole()==='sci' && g && g.sciId===ME.id); }
-async function sendMail(toIds, subject, body){
+/* in-app notifications */
+async function notify(toIds, text, link){
+  const at=nowIso(), ln=link||location.hash||'#/home';
+  for(const id of [...new Set(toIds)].filter(x=>x&&x!==(ME&&ME.id))){ await Store.put('notifs',{id:uid('n'),uid:id,at,text,link:ln,read:false}); }
+  DB.notifs.sort((a,b)=>b.at.localeCompare(a.at)); if(DB.notifs.length>800) DB.notifs.length=800; Store.persist();
+}
+const myNotifs=()=>(DB.notifs||[]).filter(n=>ME&&n.uid===ME.id);
+async function sendMail(toIds, subject, body, link){
+  await notify(toIds, subject.replace(/^\[MSL-Project\]\s*/,''), link);
   const to = [...new Set(toIds)].map(id=>user(id)).filter(u=>u.email);
   const m = {id:uid('m'),at:nowIso(),to:to.map(u=>u.email),toNames:to.map(u=>u.name),subject,body};
   DB.mail.unshift(m); if(DB.mail.length>200) DB.mail.length=200; Store.persist();
@@ -292,23 +301,28 @@ function render(){
   const page = (location.hash.slice(2)||'home').split('/')[0];
   const items = nav(); const valid = items.some(i=>i[0]===page)||page==='profile'||page==='about';
   const cur = valid?page:'home';
+  const nUnread = myNotifs().filter(n=>!n.read).length;
   const navHtml = items.map(([k,t,i])=>`<a href="#/${k}" class="${k===cur?'on':''}">${icon(i)}<span>${t}</span>${badgeFor(k)}</a>`).join('');
   const bottom = items.filter(i=>['home','loans','claims','training','groups','reports','docs'].includes(i[0])).slice(0,4);
   $('#app').innerHTML = `
   <div class="shell">
     <aside class="side">
-      <div class="brand"><img src="icons/icon.svg" alt=""><div><b>MSL-Project</b><small>ระบบบริหารจัดการรายวิชาโครงงาน</small></div></div>
+      <div class="brand"><img src="icons/icon.svg" alt=""><div style="flex:1"><b>MSL-Project</b><small>ระบบบริหารจัดการรายวิชาโครงงาน</small></div><button class="bell" data-bell title="การแจ้งเตือน" aria-label="การแจ้งเตือน">${icon('bell')}${nUnread?`<span class="badge">${nUnread}</span>`:''}</button></div>
       <nav class="nav">${navHtml}</nav>
       <div class="me"><a href="#/profile" style="display:flex;gap:10px;align-items:center;text-decoration:none;color:inherit;flex:1;min-width:0">${avatar(ME)}<div style="min-width:0"><b style="display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ME.name)}</b><small class="muted">${ROLES[myRole()]}</small></div></a>${rolesOf(ME).length>1?`<select data-role title="สลับบทบาท" aria-label="สลับบทบาท" style="order:3;width:100%;min-height:36px;padding:4px 8px;font-size:14px;margin-top:6px">${rolesOf(ME).map(r=>`<option value="${r}" ${r===myRole()?'selected':''}>${ROLES[r]}</option>`).join('')}</select>`:''}<button class="btn g sm" title="ออกจากระบบ" data-logout>${icon('out')}</button></div>
     </aside>
     <div class="main">
       ${DEMO?`<div class="demo-bar">โหมดทดลอง — ข้อมูลสมมติ เก็บในเครื่องนี้เท่านั้น · <button data-switch>สลับผู้ใช้</button> · <button data-reset>ล้างข้อมูลทดลอง</button></div>`:''}
-      <div class="topbar"><img src="icons/icon.svg" alt=""><b>MSL-Project</b><button class="btn g sm" data-more>${icon('menu')}</button></div>
+      <div class="topbar"><img src="icons/icon.svg" alt=""><b>MSL-Project</b><button class="bell" data-bell aria-label="การแจ้งเตือน">${icon('bell')}${nUnread?`<span class="badge">${nUnread}</span>`:''}</button><button class="btn g sm" data-more>${icon('menu')}</button></div>
       <main class="content" id="page"></main>
     </div>
   </div>
   <nav class="bottomnav">${bottom.map(([k,t,i])=>`<a href="#/${k}" class="${k===cur?'on':''}">${icon(i)}<span>${t}</span></a>`).join('')}<a href="#" data-more2>${icon('menu')}<span>เพิ่มเติม</span></a></nav>`;
   $('[data-logout]').onclick=logout;
+  $$('[data-bell]').forEach(b=>b.onclick=()=>{ const N=myNotifs().slice(0,60);
+    const m=modal('การแจ้งเตือน',N.length?`<div class="items">${N.map(n=>`<a class="item click" href="${esc(n.link)}" data-nid="${n.id}" style="text-decoration:none;color:inherit;${n.read?'':'border-color:var(--o300);background:var(--o100)'}"><div><div class="t" style="font-weight:${n.read?600:700}">${esc(n.text)}</div><div class="m">${thDateTime(n.at)}</div></div>${n.read?'':'<span class="chip o">ใหม่</span>'}</a>`).join('')}</div>`:'<div class="empty">ยังไม่มีการแจ้งเตือน</div>',{foot:N.some(n=>!n.read)?`<button class="btn g" data-readall>ทำเครื่องหมายว่าอ่านแล้วทั้งหมด</button>`:''});
+    $$('[data-nid]',m.el).forEach(a=>a.addEventListener('click',async()=>{ const n=DB.notifs.find(x=>x.id===a.dataset.nid); if(n&&!n.read){ n.read=true; await Store.put('notifs',n); } m.close(); }));
+    const ra=$('[data-readall]',m.el); if(ra) ra.onclick=async()=>{ for(const n of myNotifs().filter(x=>!x.read)){ n.read=true; await Store.put('notifs',n); } m.close(); rerender(); }; });
   $$('[data-role]').forEach(sl=>sl.onchange=()=>{ setSession(ME,null,sl.value); location.hash='#/home'; render(); toast('สลับเป็น '+ROLES[sl.value]); });
   const more=()=>{ const m=modal('เมนู',`<nav class="nav">${items.map(([k,t,i])=>`<a href="#/${k}" class="${k===cur?'on':''}">${icon(i)}<span>${t}</span>${badgeFor(k)}</a>`).join('')}${rolesOf(ME).length>1?rolesOf(ME).filter(r=>r!==myRole()).map(r=>`<a href="#" data-sw="${r}">${icon('users')}<span>สลับเป็น${ROLES[r]}</span></a>`).join(''):''}<a href="#/profile">${icon('user')}<span>โปรไฟล์ของฉัน</span></a><a href="#/about">${icon('file')}<span>เกี่ยวกับระบบ</span></a><a href="#" data-lo>${icon('out')}<span>ออกจากระบบ</span></a></nav>`); $$('a',m.el).forEach(a=>a.addEventListener('click',()=>m.close())); $('[data-lo]',m.el).onclick=e=>{e.preventDefault();logout();}; $$('[data-sw]',m.el).forEach(a=>a.onclick=e=>{e.preventDefault(); m.close(); setSession(ME,null,a.dataset.sw); location.hash='#/home'; render();}); };
   $('[data-more]').onclick=more; $('[data-more2]').onclick=e=>{e.preventDefault();more();};
@@ -636,6 +650,7 @@ async function claimStep(c,a){
     const n=Number(v)||0; if(a==='fixtransfer'){ h(`แก้ยอดที่โอน ${money(c.transferredAmount)} → ${money(n)} บาท`); c.transferredAmount=n; }
     else { c.transferredAmount=n; c.status='transferred'; c.transferredAt=nowIso(); c.note=''; h('โอนแล้ว '+money(n)+' บาท (หักงบกลุ่ม)'); await sendMail(groupPeople(g),`[MSL-Project] โอนเงิน ${c.ref} แล้ว`,`คำขอเบิก ${c.ref} ของกลุ่ม ${g.code}\nโอนเงินจำนวน ${money(n)} บาท เข้าบัญชี ${c.bank.bank} ${c.bank.name} แล้ว\nงบคงเหลือของกลุ่มจะอัปเดตในระบบ`); } }
   else if(a==='cancelled'){ if(!await confirmBox('ยกเลิกคำขอ',`ยกเลิกคำขอ ${esc(c.ref)}?`,'ยกเลิกคำขอ')) return; c.status='cancelled'; h('ยกเลิกคำขอ'); }
+  if(['returned','fin_returned','finance','approved','cancelled'].includes(c.status)) await notify(groupPeople(g),`${c.ref} สถานะ: ${CLAIM_ST[c.status].t}${c.note?' — '+c.note:''}`,'#/claims/'+c.id);
   await Store.put('claims',c); toast('บันทึกแล้ว'); rerender();
 }
 
