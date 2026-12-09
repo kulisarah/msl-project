@@ -26,6 +26,16 @@ function parseCSV(text){
     else if(c==='"') q=true; else if(c===','){row.push(f);f='';} else if(c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n')i++; row.push(f);rows.push(row);row=[];f=''; } else f+=c; }
   if(f!==''||row.length){row.push(f);rows.push(row);} return rows.filter(r=>r.some(x=>x.trim()!==''));
 }
+let _xlsxP=null;
+function loadXLSX(){ if(window.XLSX) return Promise.resolve(window.XLSX); if(!_xlsxP) _xlsxP=new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='vendor/xlsx.mini.min.js'; s.onload=()=>res(window.XLSX); s.onerror=()=>{_xlsxP=null;rej(new Error('โหลดตัวอ่าน Excel ไม่ได้'));}; document.head.appendChild(s); }); return _xlsxP; }
+/* read an uploaded .xlsx (sheet "กรอกข้อมูล" or first sheet) or .csv → array of rows (header row first) */
+async function readTable(input){
+  const f=input.files[0]; if(!f) throw new Error('ไม่ได้เลือกไฟล์');
+  if(/\.csv$/i.test(f.name)) return parseCSV(await readFile(input));
+  const X=await loadXLSX(); const wb=X.read(await f.arrayBuffer(),{type:'array'});
+  const ws=wb.Sheets['กรอกข้อมูล']||wb.Sheets[wb.SheetNames[0]];
+  return X.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}).map(r=>r.map(v=>String(v??'').trim())).filter(r=>r.some(x=>x!==''));
+}
 function readFile(input, asText=true){ return new Promise((res,rej)=>{ const f=input.files[0]; if(!f) return rej('no file'); const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; asText?r.readAsText(f,'utf-8'):r.readAsDataURL(f); }); }
 
 /* Thai baht text */
@@ -438,13 +448,13 @@ PAGES.store = el => {
   const owner = ME.role==='admin' ? (PAGES.store._owner||DB.users.find(u=>u.role==='sci')?.id) : ME.id;
   const its=DB.items.filter(x=>x.owner===owner);
   el.innerHTML=`<div class="head-row"><div><h1>คลังของ${ME.role==='admin'?'นักวิทยาศาสตร์':'ฉัน'}</h1><p class="sub">ราคาต่อหน่วยใช้คิดค่าเบิกวัสดุ สารเคมี และค่าชำรุด/สูญหาย</p></div>
-  <div class="row"><button class="btn g" id="tpl">${icon('dl')}ดาวน์โหลดเทมเพลต</button><label class="btn g" style="margin:0">${icon('up')}อัปโหลดรายการ<input type="file" id="up" accept=".csv" hidden></label><button class="btn" id="add">${icon('plus')}เพิ่มรายการ</button></div></div>
+  <div class="row"><button class="btn g" id="tpl">${icon('dl')}ดาวน์โหลดเทมเพลต (Excel)</button><label class="btn g" style="margin:0">${icon('up')}อัปโหลดรายการ<input type="file" id="up" accept=".xlsx,.xls,.csv" hidden></label><button class="btn" id="add">${icon('plus')}เพิ่มรายการ</button></div></div>
   ${ME.role==='admin'?`<div class="f" style="max-width:360px"><label>นักวิทยาศาสตร์</label><select id="ow">${DB.users.filter(u=>u.role==='sci').map(u=>`<option value="${u.id}" ${u.id===owner?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div>`:''}
-  ${its.length?`<div class="tw"><table><thead><tr><th>รายการ</th><th>ขนาด</th><th>หน่วย</th><th>ประเภท</th><th class="num">ราคา/หน่วย</th><th class="num">คงเหลือ</th><th></th></tr></thead><tbody>${its.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.size)}</td><td>${esc(x.unit)}</td><td>${esc(x.type)}</td><td class="num">${money(x.price)}</td><td class="num">${x.qty}</td><td class="act"><button class="btn sm g" data-ed="${x.id}">แก้ไข</button> <button class="btn sm d" data-del="${x.id}">ลบ</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">ยังไม่มีรายการในคลัง — เพิ่มทีละรายการ หรือดาวน์โหลดเทมเพลตไปกรอกแล้วอัปโหลด</div>'}`;
+  ${its.length?`<div class="tw"><table><thead><tr><th>รายการ</th><th>ขนาด</th><th>หน่วย</th><th>ประเภท</th><th class="num">ราคา/หน่วย</th><th class="num">คงเหลือ</th><th></th></tr></thead><tbody>${its.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.size)}</td><td>${esc(x.unit)}</td><td>${esc(x.type)}</td><td class="num">${money(x.price)}</td><td class="num">${x.qty}</td><td class="act"><button class="btn sm g" data-ed="${x.id}">แก้ไข</button> <button class="btn sm d" data-del="${x.id}">ลบ</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">ยังไม่มีรายการในคลัง — เพิ่มทีละรายการ หรือดาวน์โหลดเทมเพลต Excel ไปกรอกแล้วอัปโหลด</div>'}`;
   const ow=$('#ow'); if(ow) ow.onchange=()=>{PAGES.store._owner=ow.value;rerender();};
-  $('#tpl').onclick=()=>download('MSL-template-คลัง.csv',toCSV([['ชื่อรายการ','ขนาด','หน่วย','ประเภท (วัสดุถาวร/วัสดุสิ้นเปลือง/สารเคมี/ครุภัณฑ์)','ราคาต่อหน่วย','จำนวนคงเหลือ'],['บีกเกอร์','250 ml','ใบ','วัสดุถาวร','120','40'],['เอทานอล 95%','1 L','ขวด','สารเคมี','85','30']]),'text/csv');
-  $('#up').onchange=async e=>{ const rows=parseCSV(await readFile(e.target)); rows.shift(); let n=0;
-    for(const r of rows){ if(!r[0]) continue; const type=ITEM_TYPES.includes((r[3]||'').trim())?r[3].trim():'วัสดุสิ้นเปลือง'; const ex=DB.items.find(x=>x.owner===owner&&x.name===r[0].trim()&&x.size===(r[1]||'').trim());
+  $('#tpl').onclick=()=>{ const a=document.createElement('a'); a.href='forms/template-store.xlsx'; a.download='MSL-เทมเพลต-คลัง.xlsx'; document.body.appendChild(a); a.click(); a.remove(); };
+  $('#up').onchange=async e=>{ let rows; try{ rows=await readTable(e.target); }catch(err){ toast(err.message); return; } rows.shift(); let n=0;
+    for(const r of rows){ if(!r[0]) continue; const type=ITEM_TYPES.includes((r[3]||'').trim())?r[3].trim():'วัสดุสิ้นเปลือง'; r[4]=String(r[4]||'').replace(/,/g,''); r[5]=String(r[5]||'').replace(/,/g,''); const ex=DB.items.find(x=>x.owner===owner&&x.name===r[0].trim()&&x.size===(r[1]||'').trim());
       await Store.put('items',Object.assign(ex||{id:uid('it'),owner},{name:r[0].trim(),size:(r[1]||'').trim(),unit:(r[2]||'').trim(),type,price:Number(r[4])||0,qty:Number(r[5])||0})); n++; }
     toast(`นำเข้า ${n} รายการ`); rerender(); };
   const edit=x=>{ x=x||{id:uid('it'),owner,name:'',size:'',unit:'',type:'วัสดุสิ้นเปลือง',price:0,qty:0};
@@ -587,15 +597,12 @@ async function claimStep(c,a){
 PAGES.groups = (el,args) => {
   if(args[0]) return groupView(el,group(args[0]));
   const gs=myGroups(); const canUp=['admin','sci'].includes(ME.role);
-  el.innerHTML=`<div class="head-row"><div><h1>กลุ่มโครงงาน</h1><p class="sub">${gs.length} กลุ่ม</p></div>${canUp?`<div class="row"><button class="btn g" id="tpl">${icon('dl')}เทมเพลตข้อมูลโครงงาน</button><label class="btn" style="margin:0">${icon('up')}อัปโหลดข้อมูลโครงงาน<input type="file" id="up" accept=".csv" hidden></label></div>`:''}</div>
+  el.innerHTML=`<div class="head-row"><div><h1>กลุ่มโครงงาน</h1><p class="sub">${gs.length} กลุ่ม</p></div>${canUp?`<div class="row"><button class="btn g" id="tpl">${icon('dl')}เทมเพลตข้อมูลโครงงาน (Excel)</button><label class="btn" style="margin:0">${icon('up')}อัปโหลดข้อมูลโครงงาน<input type="file" id="up" accept=".xlsx,.xls,.csv" hidden></label></div>`:''}</div>
   ${gs.length?`<div class="items">${gs.map(g=>{const b=budget(g);return `<div class="item click" data-go="${g.id}"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div><div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))} · นักวิทย์ ${esc(uname(g.sciId))}</div></div><div class="right"><div class="small muted">คงเหลือ</div><div class="num" style="font-weight:700;color:${b.left<0?'var(--bad)':'var(--ok)'}">${money(b.left)}</div></div></div>`;}).join('')}</div>`:'<div class="empty">ยังไม่มีกลุ่ม</div>'}`;
   $$('[data-go]').forEach(d=>d.onclick=()=>location.hash='#/groups/'+d.dataset.go);
   if(!canUp) return;
-  $('#tpl').onclick=()=>download('MSL-template-ข้อมูลโครงงาน.csv',toCSV([
-    ['รหัสกลุ่ม','สาขา (ATM/RX/SSE)','ภาคการศึกษา','ปีการศึกษา','ชื่อโครงงาน','ชื่ออาจารย์ที่ปรึกษา','อีเมลอาจารย์ที่ปรึกษา','เบอร์อาจารย์','อีเมลนักวิทย์ประจำกลุ่ม','รหัสนักศึกษา','ชื่อ-สกุลนักศึกษา','อีเมลนักศึกษา','เบอร์นักศึกษา','ผู้ประสานงาน (Y)'],
-    ['ATM-02','ATM','2','2569','ชื่อโครงงานตัวอย่าง','ผศ.ดร.ตัวอย่าง ใจดี','advisor@wu.ac.th','081-000-0000','sci1@demo.msl','6511010','นางสาวตัวอย่าง หนึ่ง','6511010@wu.ac.th','081-111-1111','Y'],
-    ['ATM-02','ATM','2','2569','ชื่อโครงงานตัวอย่าง','ผศ.ดร.ตัวอย่าง ใจดี','advisor@wu.ac.th','081-000-0000','sci1@demo.msl','6511011','นายตัวอย่าง สอง','6511011@wu.ac.th','081-111-1112','']]),'text/csv');
-  $('#up').onchange=async e=>{ const rows=parseCSV(await readFile(e.target)); rows.shift(); const byG={};
+  $('#tpl').onclick=()=>{ const a=document.createElement('a'); a.href='forms/template-groups.xlsx'; a.download='MSL-เทมเพลต-ข้อมูลโครงงาน.xlsx'; document.body.appendChild(a); a.click(); a.remove(); };
+  $('#up').onchange=async e=>{ let rows; try{ rows=await readTable(e.target); }catch(err){ toast(err.message); return; } rows.shift(); const byG={};
     for(const r of rows){ if(!r[0]) continue; (byG[r[0].trim()]=byG[r[0].trim()]||[]).push(r.map(x=>(x||'').trim())); }
     let ng=0, nu=0;
     for(const [code,rs] of Object.entries(byG)){ const f=rs[0]; const br=(f[1]||'').toUpperCase().replace('PHA','RX');
