@@ -15,7 +15,7 @@ PDFGEN.request = async function(q){
   let y=0;
   const newPage=async(first)=>{ D.addPage(); y=first?0:46; };
   await newPage(true);
-  if(logo) D.page.drawImage(logo,{x:58,y:D.H-30-50,width:37,height:50});
+  if(logo){ const lh=52, lw=lh*logo.width/logo.height; D.page.drawImage(logo,{x:97-lw-6,y:D.H-28-lh,width:lw,height:lh}); }
   await D.text(F.title, 106, 52, {size:16, bold:true}); await D.text('ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี', 106, 74, {size:16, bold:true});
   await D.text(q.ref, R, 26, {size:9, align:'right', color:'#444'});
   y=100; const fs=12, step=21;
