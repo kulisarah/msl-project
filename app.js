@@ -446,18 +446,22 @@ function loanNew(el){
 /* ---------- pages: store ---------- */
 PAGES.store = el => {
   const owner = ME.role==='admin' ? (PAGES.store._owner||DB.users.find(u=>u.role==='sci')?.id) : ME.id;
-  const its=DB.items.filter(x=>x.owner===owner);
+  const ty=PAGES.store._type||'all'; const all=DB.items.filter(x=>x.owner===owner);
+  const its=all.filter(x=>ty==='all'||x.type===ty);
   el.innerHTML=`<div class="head-row"><div><h1>คลังของ${ME.role==='admin'?'นักวิทยาศาสตร์':'ฉัน'}</h1><p class="sub">ราคาต่อหน่วยใช้คิดค่าเบิกวัสดุ สารเคมี และค่าชำรุด/สูญหาย</p></div>
   <div class="row"><button class="btn g" id="tpl">${icon('dl')}ดาวน์โหลดเทมเพลต (Excel)</button><label class="btn g" style="margin:0">${icon('up')}อัปโหลดรายการ<input type="file" id="up" accept=".xlsx,.xls,.csv" hidden></label><button class="btn" id="add">${icon('plus')}เพิ่มรายการ</button></div></div>
+  <div class="row" style="margin-bottom:12px;align-items:flex-end"><div class="f" style="margin:0;min-width:240px"><label>ประเภท (ใช้กรอง และเป็นประเภทเริ่มต้นตอนเพิ่ม/นำเข้า)</label><select id="ty"><option value="all">ทุกประเภท (${all.length})</option>${ITEM_TYPES.map(t=>`<option value="${t}" ${t===ty?'selected':''}>${t} (${all.filter(x=>x.type===t).length})</option>`).join('')}</select></div>
+  ${ty!=='all'?`<p class="small muted" style="margin:0 0 6px">นำเข้าไฟล์ตอนนี้: แถวที่ไม่ได้ระบุประเภท จะถูกบันทึกเป็น "${esc(ty)}"</p>`:''}</div>
   ${ME.role==='admin'?`<div class="f" style="max-width:360px"><label>นักวิทยาศาสตร์</label><select id="ow">${DB.users.filter(u=>u.role==='sci').map(u=>`<option value="${u.id}" ${u.id===owner?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div>`:''}
-  ${its.length?`<div class="tw"><table><thead><tr><th>รายการ</th><th>ขนาด</th><th>หน่วย</th><th>ประเภท</th><th class="num">ราคา/หน่วย</th><th class="num">คงเหลือ</th><th></th></tr></thead><tbody>${its.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.size)}</td><td>${esc(x.unit)}</td><td>${esc(x.type)}</td><td class="num">${money(x.price)}</td><td class="num">${x.qty}</td><td class="act"><button class="btn sm g" data-ed="${x.id}">แก้ไข</button> <button class="btn sm d" data-del="${x.id}">ลบ</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">ยังไม่มีรายการในคลัง — เพิ่มทีละรายการ หรือดาวน์โหลดเทมเพลต Excel ไปกรอกแล้วอัปโหลด</div>'}`;
+  ${its.length?`<div class="tw"><table><thead><tr><th>รายการ</th><th>ขนาด</th><th>หน่วย</th><th>ประเภท</th><th class="num">ราคา/หน่วย</th><th class="num">คงเหลือ</th><th></th></tr></thead><tbody>${its.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.size)}</td><td>${esc(x.unit)}</td><td>${esc(x.type)}</td><td class="num">${money(x.price)}</td><td class="num">${x.qty}</td><td class="act"><button class="btn sm g" data-ed="${x.id}">แก้ไข</button> <button class="btn sm d" data-del="${x.id}">ลบ</button></td></tr>`).join('')}</tbody></table></div>`:(all.length?'<div class="empty">ไม่มีรายการประเภทนี้</div>':'<div class="empty">ยังไม่มีรายการในคลัง — เพิ่มทีละรายการ หรือดาวน์โหลดเทมเพลต Excel ไปกรอกแล้วอัปโหลด</div>')}`;
   const ow=$('#ow'); if(ow) ow.onchange=()=>{PAGES.store._owner=ow.value;rerender();};
+  $('#ty').onchange=e=>{PAGES.store._type=e.target.value;rerender();};
   $('#tpl').onclick=()=>{ const a=document.createElement('a'); a.href='forms/template-store.xlsx'; a.download='MSL-เทมเพลต-คลัง.xlsx'; document.body.appendChild(a); a.click(); a.remove(); };
   $('#up').onchange=async e=>{ let rows; try{ rows=await readTable(e.target); }catch(err){ toast(err.message); return; } rows.shift(); let n=0;
-    for(const r of rows){ if(!r[0]) continue; const type=ITEM_TYPES.includes((r[3]||'').trim())?r[3].trim():'วัสดุสิ้นเปลือง'; r[4]=String(r[4]||'').replace(/,/g,''); r[5]=String(r[5]||'').replace(/,/g,''); const ex=DB.items.find(x=>x.owner===owner&&x.name===r[0].trim()&&x.size===(r[1]||'').trim());
+    for(const r of rows){ if(!r[0]) continue; const type=ITEM_TYPES.includes((r[3]||'').trim())?r[3].trim():(ty!=='all'?ty:'วัสดุสิ้นเปลือง'); r[4]=String(r[4]||'').replace(/,/g,''); r[5]=String(r[5]||'').replace(/,/g,''); const ex=DB.items.find(x=>x.owner===owner&&x.name===r[0].trim()&&x.size===(r[1]||'').trim());
       await Store.put('items',Object.assign(ex||{id:uid('it'),owner},{name:r[0].trim(),size:(r[1]||'').trim(),unit:(r[2]||'').trim(),type,price:Number(r[4])||0,qty:Number(r[5])||0})); n++; }
     toast(`นำเข้า ${n} รายการ`); rerender(); };
-  const edit=x=>{ x=x||{id:uid('it'),owner,name:'',size:'',unit:'',type:'วัสดุสิ้นเปลือง',price:0,qty:0};
+  const edit=x=>{ x=x||{id:uid('it'),owner,name:'',size:'',unit:'',type:ty!=='all'?ty:'วัสดุสิ้นเปลือง',price:0,qty:0};
     const m=modal(x.name?'แก้ไขรายการ':'เพิ่มรายการ',`<div class="grid g2"><div class="f"><label>ชื่อรายการ</label><input id="n" type="text" value="${esc(x.name)}"></div><div class="f"><label>ขนาด</label><input id="s" type="text" value="${esc(x.size)}"></div><div class="f"><label>หน่วย</label><input id="u" type="text" value="${esc(x.unit)}"></div><div class="f"><label>ประเภท</label><select id="t">${ITEM_TYPES.map(t=>`<option ${t===x.type?'selected':''}>${t}</option>`).join('')}</select></div><div class="f"><label>ราคาต่อหน่วย (บาท)</label><input id="p" type="number" step="0.01" value="${x.price}"></div><div class="f"><label>จำนวนคงเหลือ</label><input id="q" type="number" value="${x.qty}"></div></div>`,{foot:`<button class="btn" data-ok>บันทึก</button>`});
     $('[data-ok]',m.el).onclick=async()=>{ const n=$('#n',m.el).value.trim(); if(!n) return; Object.assign(x,{name:n,size:$('#s',m.el).value.trim(),unit:$('#u',m.el).value.trim(),type:$('#t',m.el).value,price:Number($('#p',m.el).value)||0,qty:Number($('#q',m.el).value)||0}); await Store.put('items',x); m.close(); rerender(); }; };
   $('#add').onclick=()=>edit(null);
@@ -493,6 +497,7 @@ function claimEditor(el, c){
   const cats=DB.settings.categories;
   const blank=()=>({id:uid('l'),pay:'cash',docType:'full',category:cats[0],date:new Date().toISOString().slice(0,10),vendor:'',book:'',amount:0,uniRef:''});
   if(!c.lines.length) c.lines.push(blank());
+  if(!c.coordinatorId){ const g0=group(c.groupId); c.coordinatorId = g0.members.includes(c.claimantId)?c.claimantId:g0.members[0]; }
   const draw=()=>{
     const g=group(c.groupId), b=budget(g);
     el.innerHTML=`<a href="#/claims${isNew?'':'/'+c.id}" class="small">← กลับ</a><h1>${isNew?'ยื่นเบิกเงินสดย่อย':(sciMode?'ตรวจ/แก้ไขรายการ':'แก้ไขคำขอเบิก')}</h1><p class="sub">${c.ref?esc(c.ref)+' · ':''}กลุ่ม ${esc(g.code)} · งบคงเหลือ ${money(b.left)} บาท (รอเบิกอยู่ ${money(b.pending)} บาท)</p>
@@ -510,16 +515,19 @@ function claimEditor(el, c){
       ${sciMode?`<div class="f"><label>เลขอ้างอิง (ระบบมหาวิทยาลัย)</label><input type="text" data-f="uniRef" data-i="${i}" value="${esc(l.uniRef)}"></div>`:''}
       </div><div class="right"><button class="btn sm d" data-rm="${i}">ลบรายการนี้</button></div></div>`).join('')}</div>
     <div class="row between" style="margin-top:12px"><button class="btn g" id="addl">${icon('plus')}เพิ่มใบเสร็จ</button><div style="font-size:20px;font-weight:700">รวม <span class="num" id="tot">${money(claimTotal(c))}</span> บาท</div></div></div>
+    <div class="card"><h2>นักศึกษาผู้ประสานงาน (ครั้งนี้)</h2><div class="grid g2"><div class="f"><label>ชื่อในใบปะหน้า</label><select id="coord">${g.members.map(id=>`<option value="${id}" ${id===c.coordinatorId?'selected':''}>${esc(uname(id))} · ${esc(user(id).phone||'ไม่มีเบอร์')}</option>`).join('')}</select></div><div class="f"><label>เบอร์ติดต่อ</label><input type="tel" id="coph" value="${esc(c.coordinatorPhone??(user(c.coordinatorId).phone||''))}"></div></div></div>
     <div class="card"><h2>บัญชีรับเงิน</h2><div class="grid g3"><div class="f"><label>ธนาคาร</label><input type="text" id="bk" value="${esc(c.bank.bank)}"></div><div class="f"><label>ชื่อบัญชี</label><input type="text" id="bn" value="${esc(c.bank.name)}"></div><div class="f"><label>หมายเลขบัญชี</label><input type="text" id="bno" value="${esc(c.bank.no)}" inputmode="numeric"></div></div></div>
     <div class="card"><h2>เช็กลิสต์หลักฐาน</h2>${DB.settings.checklist.map((t,i)=>`<label class="check"><input type="checkbox" data-ck="${i}" ${c.checks[i]?'checked':''}> <span>${esc(t)}</span></label>`).join('')}
     <div class="note o" style="margin-top:10px">ใบเสร็จที่สมบูรณ์ต้องมี <b>เลขประจำตัวผู้เสียภาษีของผู้ขาย</b> และ<b>จำนวนเงินทั้งตัวเลขและตัวหนังสือ</b> · ถ้าไม่ได้ชำระเป็นเงินสด ให้แนบ<b>สลิปการโอนเงินไปยังผู้ขาย พิมพ์ลงกระดาษ A4</b> (ชื่อเจ้าของบัญชีไม่ต้องตรงกับผู้รับเงินในบิล) · บิลที่เล็กกว่า A4 ให้<b>แปะลงบนกระดาษ A4</b> · <b>ห้ามใช้กระดาษ Reuse</b> · ใบรับรองแทนใบเสร็จ<b>ผู้ยื่นต้องลงนาม</b> · <a href="forms/sample-receipt.pdf" target="_blank" rel="noopener">ดูตัวอย่างใบเสร็จที่สมบูรณ์</a></div>
     <div class="note" style="margin-top:10px">ค่าใช้จ่ายเบิกได้เฉพาะ ค่าวัสดุ อุปกรณ์ สารเคมี วัตถุดิบ ตัวอย่างอาหาร ค่าน้ำมันรถ ค่าถ่ายเอกสาร — ค่าคู่มือต่าง ๆ ค่าที่พัก ค่าใช้จ่ายเกี่ยวกับการถ่ายรูป เบิกไม่ได้</div></div>
     <div class="row"><button class="btn ${isNew?'o':''}" id="save">${isNew?'ส่งคำขอเบิก':'บันทึก'}</button><a class="btn g" href="#/claims${isNew?'':'/'+c.id}">ยกเลิก</a></div>`;
-    const g2=$('#grp'); if(g2) g2.onchange=()=>{c.groupId=g2.value;draw();};
+    const g2=$('#grp'); if(g2) g2.onchange=()=>{c.groupId=g2.value; const gg=group(c.groupId); c.coordinatorId=gg.members.includes(ME.id)?ME.id:gg.members[0]; c.coordinatorPhone=undefined; draw();};
     $$('[data-f]').forEach(inp=>inp.oninput=inp.onchange=e=>{ const l=c.lines[inp.dataset.i]; l[inp.dataset.f]=inp.dataset.f==='amount'?Number(inp.value)||0:inp.value; $('#tot').textContent=money(claimTotal(c)); if(inp.dataset.f==='docType'&&e.type==='change') draw(); });
     $$('[data-rm]').forEach(b=>b.onclick=()=>{ if(c.lines.length===1){toast('ต้องมีอย่างน้อย 1 รายการ');return;} c.lines.splice(Number(b.dataset.rm),1); draw(); });
     $('#addl').onclick=()=>{ c.lines.push(blank()); draw(); };
     $$('[data-ck]').forEach(k=>k.onchange=()=>{c.checks[k.dataset.ck]=k.checked;});
+    $('#coord').onchange=e=>{ c.coordinatorId=e.target.value; c.coordinatorPhone=user(c.coordinatorId).phone||''; $('#coph').value=c.coordinatorPhone; };
+    $('#coph').oninput=e=>{ c.coordinatorPhone=e.target.value; };
     ['bk','bn','bno'].forEach(id=>$('#'+id).oninput=()=>{ c.bank={bank:$('#bk').value,name:$('#bn').value,no:$('#bno').value}; });
     $('#save').onclick=async()=>{
       const bad=c.lines.find(l=>!l.vendor.trim()||!l.date||!(l.amount>0)); if(bad){ toast('กรอกวันที่ ร้านค้า และจำนวนเงินให้ครบทุกรายการ'); return; }
@@ -612,7 +620,7 @@ PAGES.groups = (el,args) => {
       const members=[]; let coord='';
       for(const r of rs){ let s=DB.users.find(u=>(u.studentId&&u.studentId===r[9])||u.email.toLowerCase()===r[11].toLowerCase());
         if(!s){ s={id:uid('u'),name:r[10],role:'student',studentId:r[9],email:r[11],phone:r[12],pw:'0000',mustChange:true,photo:''}; await Store.put('users',s); nu++; }
-        members.push(s.id); if(/^y/i.test(r[13])) coord=s.id; }
+        members.push(s.id); }
       const ex=DB.groups.find(g=>g.code===code&&String(g.year)===f[3]&&String(g.term)===f[2]);
       await Store.put('groups',Object.assign(ex||{id:uid('g'),staffIds:[]},{code,branch:br,term:Number(f[2])||1,year:Number(f[3])||periodOf().ay,title:f[4],advisorId:adv?adv.id:'',sciId:sci?sci.id:'',members,coordinatorId:coord||members[0]})); ng++; }
     toast(`นำเข้า ${ng} กลุ่ม · ผู้ใช้ใหม่ ${nu} คน (รหัสผ่านเริ่มต้น 0000)`); rerender(); };
@@ -621,16 +629,16 @@ function groupView(el,g){
   if(!g){ el.innerHTML='<div class="empty">ไม่พบกลุ่ม</div>'; return; }
   const canEdit=ME.role==='admin'||(ME.role==='sci'&&g.sciId===ME.id);
   el.innerHTML=`<a href="#/groups" class="small">← กลุ่มโครงงาน</a>${budgetCard(g)}
-  <div class="grid g2"><div class="card"><div class="head-row"><h2 style="margin:0">สมาชิก (${g.members.length} คน)</h2></div><div class="tw"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>ติดต่อ</th></tr></thead><tbody>${g.members.map(id=>{const u=user(id);return `<tr><td>${esc(u.studentId||'')}</td><td>${esc(u.name)}${id===g.coordinatorId?' <span class="chip o">ผู้ประสานงาน</span>':''}</td><td class="small">${esc(u.email)}<br>${esc(u.phone||'')}</td></tr>`;}).join('')}</tbody></table></div></div>
+  <div class="grid g2"><div class="card"><div class="head-row"><h2 style="margin:0">สมาชิก (${g.members.length} คน)</h2></div><div class="tw"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>ติดต่อ</th></tr></thead><tbody>${g.members.map(id=>{const u=user(id);return `<tr><td>${esc(u.studentId||'')}</td><td>${esc(u.name)}</td><td class="small">${esc(u.email)}<br>${esc(u.phone||'')}</td></tr>`;}).join('')}</tbody></table></div></div>
   <div class="card"><h2>ผู้ดูแล</h2><p>อาจารย์ที่ปรึกษา: <b>${esc(uname(g.advisorId))}</b><br>นักวิทยาศาสตร์ประจำกลุ่ม: <b>${esc(uname(g.sciId))}</b><br>พนักงานห้องทดลอง: ${(g.staffIds||[]).map(uname).map(esc).join(', ')||'-'}</p>
   ${canEdit?`<button class="btn g" id="eg">แก้ไขข้อมูลกลุ่ม</button>`:''}</div></div>`;
   if(canEdit) $('#eg').onclick=()=>{
     const scis=DB.users.filter(u=>u.role==='sci'), staff=DB.users.filter(u=>u.role==='staff'), advs=DB.users.filter(u=>u.role==='advisor');
     const m=modal('แก้ไขข้อมูลกลุ่ม',`<div class="grid g2"><div class="f"><label>รหัสกลุ่ม</label><input id="c" type="text" value="${esc(g.code)}"></div><div class="f"><label>สาขา</label><select id="b">${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}" ${k===g.branch?'selected':''}>${t}</option>`).join('')}</select></div><div class="f"><label>ภาคการศึกษา</label><input id="tm" type="number" value="${g.term}"></div><div class="f"><label>ปีการศึกษา</label><input id="yr" type="number" value="${g.year}"></div></div>
       <div class="f"><label>ชื่อโครงงาน</label><input id="t" type="text" value="${esc(g.title)}"></div>
-      <div class="grid g2"><div class="f"><label>อาจารย์ที่ปรึกษา</label><select id="a">${advs.map(u=>`<option value="${u.id}" ${u.id===g.advisorId?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div><div class="f"><label>นักวิทย์ประจำกลุ่ม</label><select id="s">${scis.map(u=>`<option value="${u.id}" ${u.id===g.sciId?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div><div class="f"><label>ผู้ประสานงาน</label><select id="co">${g.members.map(id=>`<option value="${id}" ${id===g.coordinatorId?'selected':''}>${esc(uname(id))}</option>`).join('')}</select></div></div>
+      <div class="grid g2"><div class="f"><label>อาจารย์ที่ปรึกษา</label><select id="a">${advs.map(u=>`<option value="${u.id}" ${u.id===g.advisorId?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div><div class="f"><label>นักวิทย์ประจำกลุ่ม</label><select id="s">${scis.map(u=>`<option value="${u.id}" ${u.id===g.sciId?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div></div>
       <label>พนักงานห้องทดลองที่ตรวจรับคืนได้</label>${staff.map(u=>`<label class="check"><input type="checkbox" data-st="${u.id}" ${(g.staffIds||[]).includes(u.id)?'checked':''}> ${esc(u.name)}</label>`).join('')||'<p class="muted small">ยังไม่มีพนักงานห้องทดลองในระบบ</p>'}`,{foot:`<button class="btn" data-ok>บันทึก</button>`});
-    $('[data-ok]',m.el).onclick=async()=>{ Object.assign(g,{code:$('#c',m.el).value.trim(),branch:$('#b',m.el).value,term:Number($('#tm',m.el).value),year:Number($('#yr',m.el).value),title:$('#t',m.el).value.trim(),advisorId:$('#a',m.el).value,sciId:$('#s',m.el).value,coordinatorId:$('#co',m.el).value,staffIds:$$('[data-st]',m.el).filter(x=>x.checked).map(x=>x.dataset.st)}); await Store.put('groups',g); m.close(); rerender(); };
+    $('[data-ok]',m.el).onclick=async()=>{ Object.assign(g,{code:$('#c',m.el).value.trim(),branch:$('#b',m.el).value,term:Number($('#tm',m.el).value),year:Number($('#yr',m.el).value),title:$('#t',m.el).value.trim(),advisorId:$('#a',m.el).value,sciId:$('#s',m.el).value,staffIds:$$('[data-st]',m.el).filter(x=>x.checked).map(x=>x.dataset.st)}); await Store.put('groups',g); m.close(); rerender(); };
   };
 }
 

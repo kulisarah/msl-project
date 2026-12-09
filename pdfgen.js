@@ -116,9 +116,9 @@ const PDFGEN = {
       await D.field('', s.name, L+18, 228, ly, {size:fs});
       await D.field('รหัส', s.studentId||'', 236, 349, ly, {size:fs, valueAlign:'center'});
       ly+=step; }
-    const co=user(g.coordinatorId);
+    const co=user(c.coordinatorId||g.coordinatorId);
     await D.field('ชื่อนักศึกษาผู้ประสานงาน', co.name||'', L, 349, ly, {size:fs}); ly+=step;
-    await D.field('เบอร์ติดต่อ', co.phone||'', L, 230, ly, {size:fs}); ly+=step;
+    await D.field('เบอร์ติดต่อ', (c.coordinatorPhone!=null&&c.coordinatorPhone!=='')?c.coordinatorPhone:(co.phone||''), L, 230, ly, {size:fs}); ly+=step;
     y=Math.max(ly-step, top+rightRows*step+6)+step+4;
     const need=(h)=>{ if(y+h>D.H-22){ D.addPage(); y=60; } };
     need(52);
