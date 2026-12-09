@@ -58,28 +58,29 @@ function handle_(p){
   if(p.action==='login'){ const id=String(p.login||'').toLowerCase().trim(); const u=readTable_('users').find(x=>String(x.email).toLowerCase()===id||String(x.studentId||'')===id);
     if(!u||u.pwHash!==hash_(p.password||'')) throw new Error('อีเมลหรือรหัสผ่านไม่ถูกต้อง'); return {uid:u.id, token:newSession_(u.id)}; }
   const me=sessionUser_(p.token); if(!me) throw new Error('auth: กรุณาเข้าสู่ระบบใหม่');
-  const staffRoles=['admin','sci','head','exec','staff'];
+  const roles=(me.roles&&me.roles.length)?me.roles:[me.role]; me.has=r=>roles.indexOf(r)>=0;
+  const staffRoles=['admin','sci','head','exec','staff','scistaff'];
   switch(p.action){
     case 'load': { const db={settings:getSettings_(),seq:{},meta:{}}; TABLES.forEach(t=>db[t]=readTable_(t)); db.users=db.users.map(publicUser_);
-      if(!staffRoles.includes(me.role)){ db.mail=[]; }
+      if(!roles.some(r=>staffRoles.indexOf(r)>=0)){ db.mail=[]; }
       return {db}; }
     case 'put': { const t=p.table, row=p.row; if(TABLES.indexOf(t)<0) throw new Error('bad table');
       checkWrite_(me,t,row);
-      if(t==='users'){ const ex=readTable_('users').find(u=>u.id===row.id); row.pwHash = ex&&ex.pwHash ? ex.pwHash : hash_('0000'); if(!ex) row.mustChange=true; if(ex&&me.role!=='admin'){ row.role=ex.role; row.mustChange=ex.mustChange; } delete row.pw; }
+      if(t==='users'){ const ex=readTable_('users').find(u=>u.id===row.id); row.pwHash = ex&&ex.pwHash ? ex.pwHash : hash_('0000'); if(!ex) row.mustChange=true; if(ex&&!me.has('admin')){ row.role=ex.role; row.mustChange=ex.mustChange; } delete row.pw; }
       writeRow_(t,row); return {}; }
-    case 'del': { if(['admin','sci'].indexOf(me.role)<0) throw new Error('ไม่มีสิทธิ์'); deleteRow_(p.table,p.id); return {}; }
-    case 'settings': { if(me.role!=='admin') throw new Error('ไม่มีสิทธิ์'); sheet_('settings').getRange(2,1).setValue(JSON.stringify(p.settings)); return {}; }
+    case 'del': { if(!me.has('admin')&&!me.has('sci')) throw new Error('ไม่มีสิทธิ์'); deleteRow_(p.table,p.id); return {}; }
+    case 'settings': { if(!me.has('admin')) throw new Error('ไม่มีสิทธิ์'); sheet_('settings').getRange(2,1).setValue(JSON.stringify(p.settings)); return {}; }
     case 'seq': { const sh=sheet_('seq'); const last=sh.getLastRow(); const rows=last<2?[]:sh.getRange(2,1,last-1,2).getValues(); const i=rows.findIndex(r=>r[0]===p.key);
       const n=(i>=0?Number(rows[i][1]):0)+1; if(i>=0) sh.getRange(i+2,2).setValue(n); else sh.appendRow([p.key,n]); return {n}; }
     case 'mail': { const m=p.mail; (m.to||[]).forEach(to=>{ try{ MailApp.sendEmail({to, subject:m.subject, body:m.body+'\n\n— MSL-Project ฝ่ายห้องปฏิบัติการวิทยาศาสตร์การแพทย์', name:'MSL-Project'}); }catch(err){} });
       writeRow_('mail',m); return {}; }
     case 'changePassword': { if(String(p.password||'').length<6) throw new Error('รหัสผ่านสั้นเกินไป'); const u=readTable_('users').find(x=>x.id===me.id); u.pwHash=hash_(p.password); u.mustChange=false; writeRow_('users',u); return {}; }
-    case 'resetPassword': { if(me.role!=='admin') throw new Error('ไม่มีสิทธิ์'); const u=readTable_('users').find(x=>x.id===p.uid); u.pwHash=hash_('0000'); u.mustChange=true; writeRow_('users',u); return {}; }
+    case 'resetPassword': { if(!me.has('admin')) throw new Error('ไม่มีสิทธิ์'); const u=readTable_('users').find(x=>x.id===p.uid); u.pwHash=hash_('0000'); u.mustChange=true; writeRow_('users',u); return {}; }
   }
   throw new Error('unknown action');
 }
 function checkWrite_(me,t,row){
-  if(['admin','sci'].indexOf(me.role)>=0) return;
+  if(me.has('admin')||me.has('sci')) return;
   if(t==='users' && row.id===me.id) return;
   if(t==='profileReqs' && row.uid===me.id) return;
   if(t==='claims' || t==='loans'){ const g=readTable_('groups').find(x=>x.id===row.groupId); if(g && (g.members.indexOf(me.id)>=0 || g.advisorId===me.id || (g.staffIds||[]).indexOf(me.id)>=0)) return; }

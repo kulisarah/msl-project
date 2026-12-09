@@ -2,7 +2,7 @@
 'use strict';
 const CFG = window.MSL_CONFIG || {VERSION:'0.1.0',BACKEND_URL:''};
 const DEMO = !CFG.BACKEND_URL;
-const LS_DB = 'msl_db_v1', LS_SES = 'msl_session_v1';
+const LS_DB = 'msl_db_v2', LS_SES = 'msl_session_v1';
 
 /* ---------- helpers ---------- */
 const $ = (s, el=document) => el.querySelector(s);
@@ -79,7 +79,13 @@ const IC = {
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[n]||''}</svg>`;
 
 /* ---------- constants ---------- */
-const ROLES = {admin:'ผู้ดูแลระบบ', exec:'ผู้บริหาร', head:'หัวหน้าฝ่าย', sci:'นักวิทยาศาสตร์', staff:'พนักงานห้องทดลอง', advisor:'อาจารย์ที่ปรึกษา', student:'นักศึกษา'};
+const ROLES = {admin:'ผู้ดูแลระบบ', exec:'ผู้บริหาร', head:'หัวหน้าฝ่าย', sci:'นักวิทยาศาสตร์', scistaff:'พนักงานวิทยาศาสตร์', staff:'พนักงานห้องทดลอง', advisor:'อาจารย์ที่ปรึกษา', student:'นักศึกษา'};
+const rolesOf = u => (u&&u.roles&&u.roles.length) ? u.roles : [u&&u.role].filter(Boolean);
+const isSci = u => rolesOf(u).includes('sci');
+const isStaffRole = r => r==='staff'||r==='scistaff';
+let ACTIVE_ROLE = null;
+function myRole(){ return (ME && ACTIVE_ROLE && rolesOf(ME).includes(ACTIVE_ROLE)) ? ACTIVE_ROLE : (ME?ME.role:''); }
+const unitLabel = u => u && u.unit ? u.unit : '';
 const BRANCHES = {ATM:'การแพทย์แผนไทยประยุกต์', RX:'เภสัชศาสตร์', SSE:'วิทยาศาสตร์การกีฬา'};
 const ITEM_TYPES = ['วัสดุถาวร','วัสดุสิ้นเปลือง','สารเคมี','ครุภัณฑ์'];
 const DOC_TYPES = {full:'ใบเสร็จสมบูรณ์', cert:'ใบรับรองแทนใบเสร็จ', voucher:'ใบสำคัญรับเงิน'};
@@ -106,13 +112,22 @@ function seed(){
   };
   const U = [];
   const u = (id,name,role,extra={}) => { U.push(Object.assign({id,name,role,email:id+'@demo.msl',phone:'',pw:'0000',mustChange:false,photo:''},extra)); return id; };
-  u('admin','ผู้ดูแลระบบ (ทดลอง)','admin');
+  // บุคลากรฝ่ายห้องปฏิบัติการวิทยาศาสตร์การแพทย์
+  u('admin','ยุวากร ศิริพิทยา','sci',{roles:['sci','admin'],branch:'RX',unit:'เภสัชศาสตร์ · แขนงเภสัชเคมี'});
+  u('head1','อัญชลี พราหมโน','sci',{roles:['sci','head'],branch:'RX',unit:'เภสัชศาสตร์ · แขนงเภสัชเวท'});
+  u('rx_patcharapa','พัชราภา ศรีเมือง','sci',{branch:'RX',unit:'เภสัชศาสตร์ · เภสัชบริบาล'});
+  u('rx_janyaporn','จรรยพร ขาวคง','sci',{branch:'RX',unit:'เภสัชศาสตร์ · เภสัชอุตสาหการ แขนงพรีคลินิก'});
+  u('rx_patcharee','พัชรี ศรีนะคช','staff',{branch:'RX',unit:'เภสัชศาสตร์ · แขนงพรีคลินิก'});
+  u('sci2','วิธัญญรัชฎิ์ บุญทองช่วย','sci',{branch:'RX',unit:'เภสัชศาสตร์ · แขนงเทคโนโลยีเภสัชกรรม'});
+  u('rx_wiroj','วิโรจน์ นวลหวาน','scistaff',{branch:'RX',unit:'เภสัชศาสตร์ · แขนงเทคโนโลยีเภสัชกรรม'});
+  u('rx_rungnapa','รุ่งนภา ช่วยชู','staff',{branch:'RX',unit:'เภสัชศาสตร์ · แขนงเทคโนโลยีเภสัชกรรม'});
+  u('rx_makuree','มะกือรี สาแม็ง','staff',{branch:'RX',unit:'เภสัชศาสตร์ · แขนงเภสัชเวท / เภสัชเคมี'});
+  u('sci1','ชนัญญา ตันสถาพร','sci',{branch:'ATM',unit:'การแพทย์แผนไทยประยุกต์'});
+  u('staff1','จุฑามาศ จินต์ขุนทอง','staff',{branch:'ATM',unit:'การแพทย์แผนไทยประยุกต์'});
+  u('sci3','โปติกา โชติพงศ์','sci',{branch:'SSE',unit:'วิทยาศาสตร์การกีฬา'});
+  u('sse_hathairat','หทัยรัตน์ หงษ์พฤกษ์','sci',{branch:'SSE',unit:'วิทยาศาสตร์การกีฬา'});
+  u('sse_sasithorn','ศศิธร เพ็ชศรี','sci',{branch:'SSE',unit:'วิทยาศาสตร์การกีฬา'});
   u('exec1','ผอ.ศูนย์ฯ (ทดลอง)','exec');
-  u('head1','หัวหน้าฝ่ายฯ (ทดลอง)','head');
-  u('sci1','นางสาวสมหญิง ใจดี','sci',{phone:'073-000-001'});
-  u('sci2','นายวรวุฒิ แสงทอง','sci',{phone:'073-000-002'});
-  u('sci3','นางสาวปวีณา ทองคำ','sci',{phone:'073-000-003'});
-  u('staff1','นายมานพ ขยันยิ่ง','staff');
   u('adv1','ผศ.ดร.อารีย์ วงศ์ไทย','advisor');
   u('adv2','อาจารย์ ดร.กิตติ ศรีสุข','advisor');
   u('adv3','อาจารย์ ดร.ณัฐ พลกล้า','advisor');
@@ -123,8 +138,8 @@ function seed(){
   const ps = periodOf();
   const G = [
     {id:'g1',code:'ATM-01',branch:'ATM',term:ps.term,year:ps.ay,title:'ฤทธิ์ต้านอนุมูลอิสระของสารสกัดเอทานอลจากตำรับยาหอม (ข้อมูลทดลอง)',advisorId:'adv1',sciId:'sci1',staffIds:['staff1'],members:['s1','s2','s3'],coordinatorId:'s1'},
-    {id:'g2',code:'RX-01',branch:'RX',term:ps.term,year:ps.ay,title:'การพัฒนาตำรับเจลว่านหางจระเข้ (ข้อมูลทดลอง)',advisorId:'adv2',sciId:'sci2',staffIds:[],members:['s4','s5'],coordinatorId:'s4'},
-    {id:'g3',code:'SSE-01',branch:'SSE',term:ps.term,year:ps.ay,title:'ผลของการยืดเหยียดต่อความอ่อนตัวในนักกีฬา (ข้อมูลทดลอง)',advisorId:'adv3',sciId:'sci3',staffIds:['staff1'],members:['s6','s7','s8','s9','s10','s11','s12','s13'],coordinatorId:'s6'}
+    {id:'g2',code:'RX-01',branch:'RX',term:ps.term,year:ps.ay,title:'การพัฒนาตำรับเจลว่านหางจระเข้ (ข้อมูลทดลอง)',advisorId:'adv2',sciId:'sci2',members:['s4','s5'],coordinatorId:'s4',staffIds:['rx_wiroj','rx_rungnapa']},
+    {id:'g3',code:'SSE-01',branch:'SSE',term:ps.term,year:ps.ay,title:'ผลของการยืดเหยียดต่อความอ่อนตัวในนักกีฬา (ข้อมูลทดลอง)',advisorId:'adv3',sciId:'sci3',staffIds:[],members:['s6','s7','s8','s9','s10','s11','s12','s13'],coordinatorId:'s6'}
   ];
   const I = [];
   const it=(owner,name,size,unit,type,price,qty)=>I.push({id:uid('it'),owner,name,size,unit,type,price,qty});
@@ -193,10 +208,10 @@ const item = id => DB.items.find(x=>x.id===id) || {name:'(รายการถ�
 const group = id => DB.groups.find(g=>g.id===id);
 function myGroups(){
   if(!ME) return [];
-  if(['admin','exec','head'].includes(ME.role)) return DB.groups;
-  if(ME.role==='sci') return DB.groups.filter(g=>g.sciId===ME.id);
-  if(ME.role==='staff') return DB.groups.filter(g=>(g.staffIds||[]).includes(ME.id));
-  if(ME.role==='advisor') return DB.groups.filter(g=>g.advisorId===ME.id);
+  if(['admin','exec','head'].includes(myRole())) return DB.groups;
+  if(myRole()==='sci') return DB.groups.filter(g=>g.sciId===ME.id);
+  if(isStaffRole(myRole())) return DB.groups.filter(g=>(g.staffIds||[]).includes(ME.id));
+  if(myRole()==='advisor') return DB.groups.filter(g=>g.advisorId===ME.id);
   return DB.groups.filter(g=>g.members.includes(ME.id));
 }
 function budget(g){
@@ -212,7 +227,7 @@ function budget(g){
   return {total, mat, chem, dmg, cse, bills, used, pending, left: total-used};
 }
 const claimTotal = c => sum(c.lines, l=>l.amount);
-function canEditClaimAsSci(c){ const g=group(c.groupId); return ME.role==='admin' || (ME.role==='sci' && g && g.sciId===ME.id); }
+function canEditClaimAsSci(c){ const g=group(c.groupId); return myRole()==='admin' || (myRole()==='sci' && g && g.sciId===ME.id); }
 async function sendMail(toIds, subject, body){
   const to = [...new Set(toIds)].map(id=>user(id)).filter(u=>u.email);
   const m = {id:uid('m'),at:nowIso(),to:to.map(u=>u.email),toNames:to.map(u=>u.name),subject,body};
@@ -222,8 +237,8 @@ async function sendMail(toIds, subject, body){
 function groupPeople(g){ return [...g.members, g.advisorId].filter(Boolean); }
 
 /* ---------- session ---------- */
-function loadSession(){ try{ const s=JSON.parse(localStorage.getItem(LS_SES)||'null'); if(s&&s.uid){ ME=DB.users.find(u=>u.id===s.uid)||null; } }catch(e){} }
-function setSession(u, token){ ME=u; localStorage.setItem(LS_SES, JSON.stringify({uid:u?u.id:null, token:token||''})); }
+function loadSession(){ try{ const s=JSON.parse(localStorage.getItem(LS_SES)||'null'); if(s&&s.uid){ ME=DB.users.find(u=>u.id===s.uid)||null; ACTIVE_ROLE=s.role||null; } }catch(e){} }
+function setSession(u, token, role){ ME=u; ACTIVE_ROLE=role||(u?u.role:null); const old=JSON.parse(localStorage.getItem(LS_SES)||'{}'); localStorage.setItem(LS_SES, JSON.stringify({uid:u?u.id:null, token:token!=null?token:(u?old.token||'':''), role:ACTIVE_ROLE})); }
 
 /* ---------- modal ---------- */
 function modal(title, body, {wide=false, foot=''}={}){
@@ -246,10 +261,10 @@ function promptBox(title, label, {value='', type='text', required=true}={}){
 /* ---------- router ---------- */
 const PAGES = {};
 function nav(){
-  const r=ME.role, items=[['home','หน้าหลัก','home']];
+  const r=myRole(), items=[['home','หน้าหลัก','home']];
   if(r!=='exec') items.push(['loans', r==='student'?'ยืม-เบิกของ':'ยืม-คืน','flask']);
   if(r==='sci'||r==='admin') items.push(['store','คลังของฉัน','box']);
-  if(r!=='staff') items.push(['claims','เงินสดย่อย','receipt']);
+  if(!isStaffRole(r)) items.push(['claims','เงินสดย่อย','receipt']);
   if(r!=='student') items.push(['groups','กลุ่มโครงงาน','users']);
   if(['admin','exec','head','sci'].includes(r)) items.push(['reports','รายงานงบ','chart']);
   items.push(['docs','เอกสาร','file']);
@@ -257,9 +272,9 @@ function nav(){
   return items;
 }
 function badgeFor(k){
-  if(k==='claims'&&ME.role==='sci'){ const n=DB.claims.filter(c=>{const g=group(c.groupId);return g&&g.sciId===ME.id&&['submitted','fin_returned'].includes(c.status);}).length; return n?`<span class="badge">${n}</span>`:''; }
-  if(k==='loans'&&(ME.role==='sci')){ const n=DB.loans.filter(l=>l.owner===ME.id&&l.status==='requested').length; return n?`<span class="badge">${n}</span>`:''; }
-  if(k==='users'&&ME.role==='admin'){ const n=DB.profileReqs.filter(p=>p.status==='pending').length; return n?`<span class="badge">${n}</span>`:''; }
+  if(k==='claims'&&myRole()==='sci'){ const n=DB.claims.filter(c=>{const g=group(c.groupId);return g&&g.sciId===ME.id&&['submitted','fin_returned'].includes(c.status);}).length; return n?`<span class="badge">${n}</span>`:''; }
+  if(k==='loans'&&(myRole()==='sci')){ const n=DB.loans.filter(l=>l.owner===ME.id&&l.status==='requested').length; return n?`<span class="badge">${n}</span>`:''; }
+  if(k==='users'&&myRole()==='admin'){ const n=DB.profileReqs.filter(p=>p.status==='pending').length; return n?`<span class="badge">${n}</span>`:''; }
   return '';
 }
 function avatar(u, cls=''){ return `<div class="avatar ${cls}">${u.photo?`<img src="${u.photo}" alt="">`:esc((u.name||'?').replace(/^(นาย|นางสาว|นาง|ผศ\.ดร\.|รศ\.ดร\.|อาจารย์ ดร\.|อาจารย์|ดร\.)/,'').trim().charAt(0))}</div>`; }
@@ -276,7 +291,7 @@ function render(){
     <aside class="side">
       <div class="brand"><img src="icons/icon.svg" alt=""><div><b>MSL-Project</b><small>ระบบบริหารจัดการรายวิชาโครงงาน</small></div></div>
       <nav class="nav">${navHtml}</nav>
-      <div class="me"><a href="#/profile" style="display:flex;gap:10px;align-items:center;text-decoration:none;color:inherit;flex:1;min-width:0">${avatar(ME)}<div style="min-width:0"><b style="display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ME.name)}</b><small class="muted">${ROLES[ME.role]}</small></div></a><button class="btn g sm" title="ออกจากระบบ" data-logout>${icon('out')}</button></div>
+      <div class="me"><a href="#/profile" style="display:flex;gap:10px;align-items:center;text-decoration:none;color:inherit;flex:1;min-width:0">${avatar(ME)}<div style="min-width:0"><b style="display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ME.name)}</b><small class="muted">${ROLES[myRole()]}</small></div></a>${rolesOf(ME).length>1?`<select data-role title="สลับบทบาท" aria-label="สลับบทบาท" style="order:3;width:100%;min-height:36px;padding:4px 8px;font-size:14px;margin-top:6px">${rolesOf(ME).map(r=>`<option value="${r}" ${r===myRole()?'selected':''}>${ROLES[r]}</option>`).join('')}</select>`:''}<button class="btn g sm" title="ออกจากระบบ" data-logout>${icon('out')}</button></div>
     </aside>
     <div class="main">
       ${DEMO?`<div class="demo-bar">โหมดทดลอง — ข้อมูลสมมติ เก็บในเครื่องนี้เท่านั้น · <button data-switch>สลับผู้ใช้</button> · <button data-reset>ล้างข้อมูลทดลอง</button></div>`:''}
@@ -286,7 +301,8 @@ function render(){
   </div>
   <nav class="bottomnav">${bottom.map(([k,t,i])=>`<a href="#/${k}" class="${k===cur?'on':''}">${icon(i)}<span>${t}</span></a>`).join('')}<a href="#" data-more2>${icon('menu')}<span>เพิ่มเติม</span></a></nav>`;
   $('[data-logout]').onclick=logout;
-  const more=()=>{ const m=modal('เมนู',`<nav class="nav">${items.map(([k,t,i])=>`<a href="#/${k}" class="${k===cur?'on':''}">${icon(i)}<span>${t}</span>${badgeFor(k)}</a>`).join('')}<a href="#/profile">${icon('user')}<span>โปรไฟล์ของฉัน</span></a><a href="#/about">${icon('file')}<span>เกี่ยวกับระบบ</span></a><a href="#" data-lo>${icon('out')}<span>ออกจากระบบ</span></a></nav>`); $$('a',m.el).forEach(a=>a.addEventListener('click',()=>m.close())); $('[data-lo]',m.el).onclick=e=>{e.preventDefault();logout();}; };
+  $$('[data-role]').forEach(sl=>sl.onchange=()=>{ setSession(ME,null,sl.value); location.hash='#/home'; render(); toast('สลับเป็น '+ROLES[sl.value]); });
+  const more=()=>{ const m=modal('เมนู',`<nav class="nav">${items.map(([k,t,i])=>`<a href="#/${k}" class="${k===cur?'on':''}">${icon(i)}<span>${t}</span>${badgeFor(k)}</a>`).join('')}${rolesOf(ME).length>1?rolesOf(ME).filter(r=>r!==myRole()).map(r=>`<a href="#" data-sw="${r}">${icon('users')}<span>สลับเป็น${ROLES[r]}</span></a>`).join(''):''}<a href="#/profile">${icon('user')}<span>โปรไฟล์ของฉัน</span></a><a href="#/about">${icon('file')}<span>เกี่ยวกับระบบ</span></a><a href="#" data-lo>${icon('out')}<span>ออกจากระบบ</span></a></nav>`); $$('a',m.el).forEach(a=>a.addEventListener('click',()=>m.close())); $('[data-lo]',m.el).onclick=e=>{e.preventDefault();logout();}; $$('[data-sw]',m.el).forEach(a=>a.onclick=e=>{e.preventDefault(); m.close(); setSession(ME,null,a.dataset.sw); location.hash='#/home'; render();}); };
   $('[data-more]').onclick=more; $('[data-more2]').onclick=e=>{e.preventDefault();more();};
   if(DEMO){ $('[data-switch]').onclick=()=>{ setSession(null); render(); }; $('[data-reset]').onclick=async()=>{ if(await confirmBox('ล้างข้อมูลทดลอง','ข้อมูลทดลองทั้งหมดในเครื่องนี้จะถูกรีเซ็ตเป็นค่าเริ่มต้น','ล้างข้อมูล')){ DB=seed(); Store.persist(); setSession(null); render(); toast('รีเซ็ตข้อมูลทดลองแล้ว'); } }; }
   const el=$('#page'); const parts=location.hash.slice(2).split('/');
@@ -301,7 +317,7 @@ function rerender(){ render(); }
 /* ---------- login ---------- */
 function renderLogin(){
   const demoList = DEMO ? `<div class="card" style="margin-top:18px"><h3>เข้าใช้แบบทดลอง (เลือกบทบาท)</h3><p class="small muted" style="margin:0">ข้อมูลในโหมดทดลองเป็นข้อมูลสมมติ เก็บไว้ในเครื่องนี้เท่านั้น</p><div class="demo-users">${
-    ['admin','exec1','head1','sci1','sci2','sci3','staff1','adv1','s1','s4','s6'].map(id=>{const u=user(id); return `<button data-demo="${id}"><b>${esc(ROLES[u.role])}</b><small>${esc(u.name)}${u.role==='student'?' · '+esc(group(DB.groups.find(g=>g.members.includes(id))?.id)?.code||''):''}</small></button>`;}).join('')
+    [['admin','admin'],['head1','head'],['exec1'],['admin','sci'],['sci2'],['sci1'],['sci3'],['rx_rungnapa'],['staff1'],['adv1'],['s1'],['s4'],['s6']].map(([id,r])=>{const u=user(id); r=r||u.role; return `<button data-demo="${id}" data-r="${r}"><b>${esc(ROLES[r])}</b><small>${esc(u.name)}${u.role==='student'?' · '+esc(DB.groups.find(g=>g.members.includes(id))?.code||''):(unitLabel(u)?' · '+esc(unitLabel(u)):'')}</small></button>`;}).join('')
   }</div></div>` : '';
   $('#app').innerHTML = `<div class="login">
     <section class="art"><div><div class="row"><img src="icons/icon.svg" alt="" style="width:56px;height:56px;border-radius:14px;background:#fff"><b style="font-size:22px">MSL-Project</b></div>
@@ -316,7 +332,7 @@ function renderLogin(){
   $('#lf').onsubmit = async e => { e.preventDefault(); const id=$('#le').value.trim().toLowerCase(), pw=$('#lp').value;
     if(DEMO){ const u=DB.users.find(x=>x.email.toLowerCase()===id||(x.studentId||'')===id); if(!u||u.pw!==pw){ toast('อีเมลหรือรหัสผ่านไม่ถูกต้อง'); return; } setSession(u); render(); return; }
     try{ const r=await api('login',{login:id,password:pw}); await Store.load(); setSession(DB.users.find(u=>u.id===r.uid), r.token); render(); }catch(err){ toast('เข้าสู่ระบบไม่สำเร็จ: '+err.message); } };
-  $$('[data-demo]').forEach(b=>b.onclick=()=>{ const u=user(b.dataset.demo); setSession(u); location.hash='#/home'; render(); });
+  $$('[data-demo]').forEach(b=>b.onclick=()=>{ const u=user(b.dataset.demo); setSession(u,'',b.dataset.r); location.hash='#/home'; render(); });
 }
 function renderForceChange(){
   $('#app').innerHTML = `<div class="login"><section class="art"><div><h1>ตั้งรหัสผ่านใหม่</h1><p>เพื่อความปลอดภัย กรุณาเปลี่ยนรหัสผ่านเริ่มต้นก่อนใช้งาน</p></div><small>MSL-Project</small></section>
@@ -336,7 +352,7 @@ function budgetCard(g){
   <div class="small muted" style="margin-top:8px">วัสดุ ${money(b.mat)} · สารเคมี ${money(b.chem)} · ชำรุด/หาย ${money(b.dmg)} · บิลเบิกจ่าย ${money(b.bills)} บาท</div></div>`;
 }
 PAGES.home = el => {
-  const gs = myGroups(); const r=ME.role;
+  const gs = myGroups(); const r=myRole();
   let html = `<h1>สวัสดี ${esc(ME.name)}</h1><p class="sub">${esc(ROLES[r])}${DEMO?' · โหมดทดลอง':''}</p>`;
   const todo=[];
   if(r==='sci'){
@@ -368,10 +384,10 @@ function branchSummaryTable(){
 let loanFilter={st:'all',type:'all'};
 PAGES.loans = (el, args) => {
   if(args[0]==='new') return loanNew(el);
-  const r=ME.role; let L;
+  const r=myRole(); let L;
   if(r==='student'||r==='advisor') L=DB.loans.filter(l=>myGroups().some(g=>g.id===l.groupId));
   else if(r==='sci') L=DB.loans.filter(l=>l.owner===ME.id||myGroups().some(g=>g.id===l.groupId));
-  else if(r==='staff') L=DB.loans.filter(l=>myGroups().some(g=>g.id===l.groupId));
+  else if(isStaffRole(r)) L=DB.loans.filter(l=>myGroups().some(g=>g.id===l.groupId));
   else L=DB.loans.slice();
   const outstanding = l=>['requested','issued'].includes(l.status);
   const fl = L.filter(l=>(loanFilter.st==='all'||(loanFilter.st==='out'?outstanding(l):!outstanding(l)))&&(loanFilter.type==='all'||item(l.itemId).type===loanFilter.type)).sort((a,b)=>b.at.localeCompare(a.at));
@@ -386,7 +402,7 @@ PAGES.loans = (el, args) => {
   $$('[data-loan]').forEach(b=>b.onclick=()=>loanAction(b.dataset.loan,b.dataset.a));
 };
 function loanTable(L, approveMode){
-  const r=ME.role;
+  const r=myRole();
   return `<div class="tw"><table><thead><tr><th>วันที่</th><th>กลุ่ม</th><th>รายการ</th><th>ประเภท</th><th class="num">จำนวน</th><th>คลัง</th><th>สถานะ</th><th class="num">คิดเงิน</th><th></th></tr></thead><tbody>${L.map(l=>{
     const it=item(l.itemId), g=group(l.groupId)||{}; const s=LOAN_ST[l.status]||{t:l.status};
     const isOwner=l.owner===ME.id||r==='admin', isCheck=(g.sciId===ME.id)||(g.staffIds||[]).includes(ME.id)||r==='admin';
@@ -422,12 +438,12 @@ async function loanAction(id, a){
 }
 function loanNew(el){
   const gs=myGroups(); if(!gs.length){ el.innerHTML='<div class="empty">ยังไม่มีกลุ่มโครงงาน</div>'; return; }
-  const g=gs[0]; const scis=DB.users.filter(u=>u.role==='sci');
+  const g=gs[0]; const scis=DB.users.filter(isSci);
   let cart=[]; let owner=g.sciId;
   const draw=()=>{
     const its=DB.items.filter(x=>x.owner===owner);
     el.innerHTML=`<a href="#/loans" class="small">← กลับ</a><h1>ขอยืม/เบิกของ</h1><p class="sub">กลุ่ม ${esc(g.code)} · ${esc(g.title)}</p>
-    <div class="card"><div class="f"><label>เลือกคลัง (นักวิทยาศาสตร์ในฝ่าย)</label><select id="own">${scis.map(s=>`<option value="${s.id}" ${s.id===owner?'selected':''}>${esc(s.name)}${s.id===g.sciId?' (นักวิทย์ประจำกลุ่ม)':''}</option>`).join('')}</select></div>
+    <div class="card"><div class="f"><label>เลือกคลัง (นักวิทยาศาสตร์ในฝ่าย)</label><select id="own">${scis.map(s=>`<option value="${s.id}" ${s.id===owner?'selected':''}>${esc(s.name)}${unitLabel(s)?' — '+esc(unitLabel(s)):''}${s.id===g.sciId?' (นักวิทย์ประจำกลุ่ม)':''}</option>`).join('')}</select></div>
     ${owner!==g.sciId?'<div class="note">ขอจากคลังของนักวิทย์ท่านอื่น — คำขอจะส่งไปที่นักวิทย์เจ้าของคลังเพื่ออนุมัติ</div>':''}
     <div class="tw"><table><thead><tr><th>รายการ</th><th>ประเภท</th><th class="num">คงเหลือ</th><th class="num">ราคา/หน่วย</th><th></th></tr></thead><tbody>${its.map(x=>`<tr><td>${esc(x.name)} <span class="muted small">${esc(x.size)}</span></td><td>${esc(x.type)}</td><td class="num">${x.qty} ${esc(x.unit)}</td><td class="num">${x.price?money(x.price):'-'}</td><td><button class="btn sm g" data-add="${x.id}">${icon('plus')}เพิ่ม</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">คลังนี้ยังไม่มีรายการ</td></tr>'}</tbody></table></div></div>
     <div class="card"><h2>รายการที่ขอ</h2>${cart.length?`<div class="items">${cart.map((c,i)=>{const x=item(c.itemId);return `<div class="item"><div><div class="t">${esc(x.name)} ${esc(x.size)}</div><div class="m">${esc(x.type)} · คลัง ${esc(uname(x.owner))}</div></div><div class="row"><input type="number" min="1" value="${c.qty}" data-q="${i}" style="width:90px"> ${esc(x.unit)} <button class="btn sm d" data-rm="${i}">ลบ</button></div></div>`;}).join('')}</div>
@@ -445,14 +461,14 @@ function loanNew(el){
 
 /* ---------- pages: store ---------- */
 PAGES.store = el => {
-  const owner = ME.role==='admin' ? (PAGES.store._owner||DB.users.find(u=>u.role==='sci')?.id) : ME.id;
+  const owner = myRole()==='admin' ? (PAGES.store._owner||DB.users.find(isSci)?.id) : ME.id;
   const ty=PAGES.store._type||'all'; const all=DB.items.filter(x=>x.owner===owner);
   const its=all.filter(x=>ty==='all'||x.type===ty);
-  el.innerHTML=`<div class="head-row"><div><h1>คลังของ${ME.role==='admin'?'นักวิทยาศาสตร์':'ฉัน'}</h1><p class="sub">ราคาต่อหน่วยใช้คิดค่าเบิกวัสดุ สารเคมี และค่าชำรุด/สูญหาย</p></div>
+  el.innerHTML=`<div class="head-row"><div><h1>คลังของ${myRole()==='admin'?'นักวิทยาศาสตร์':'ฉัน'}</h1><p class="sub">ราคาต่อหน่วยใช้คิดค่าเบิกวัสดุ สารเคมี และค่าชำรุด/สูญหาย</p></div>
   <div class="row"><button class="btn g" id="tpl">${icon('dl')}ดาวน์โหลดเทมเพลต (Excel)</button><label class="btn g" style="margin:0">${icon('up')}อัปโหลดรายการ<input type="file" id="up" accept=".xlsx,.xls,.csv" hidden></label><button class="btn" id="add">${icon('plus')}เพิ่มรายการ</button></div></div>
   <div class="row" style="margin-bottom:12px;align-items:flex-end"><div class="f" style="margin:0;min-width:240px"><label>ประเภท (ใช้กรอง และเป็นประเภทเริ่มต้นตอนเพิ่ม/นำเข้า)</label><select id="ty"><option value="all">ทุกประเภท (${all.length})</option>${ITEM_TYPES.map(t=>`<option value="${t}" ${t===ty?'selected':''}>${t} (${all.filter(x=>x.type===t).length})</option>`).join('')}</select></div>
   ${ty!=='all'?`<p class="small muted" style="margin:0 0 6px">นำเข้าไฟล์ตอนนี้: แถวที่ไม่ได้ระบุประเภท จะถูกบันทึกเป็น "${esc(ty)}"</p>`:''}</div>
-  ${ME.role==='admin'?`<div class="f" style="max-width:360px"><label>นักวิทยาศาสตร์</label><select id="ow">${DB.users.filter(u=>u.role==='sci').map(u=>`<option value="${u.id}" ${u.id===owner?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div>`:''}
+  ${myRole()==='admin'?`<div class="f" style="max-width:360px"><label>นักวิทยาศาสตร์</label><select id="ow">${DB.users.filter(isSci).map(u=>`<option value="${u.id}" ${u.id===owner?'selected':''}>${esc(u.name)}${unitLabel(u)?' — '+esc(unitLabel(u)):''}</option>`).join('')}</select></div>`:''}
   ${its.length?`<div class="tw"><table><thead><tr><th>รายการ</th><th>ขนาด</th><th>หน่วย</th><th>ประเภท</th><th class="num">ราคา/หน่วย</th><th class="num">คงเหลือ</th><th></th></tr></thead><tbody>${its.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.size)}</td><td>${esc(x.unit)}</td><td>${esc(x.type)}</td><td class="num">${money(x.price)}</td><td class="num">${x.qty}</td><td class="act"><button class="btn sm g" data-ed="${x.id}">แก้ไข</button> <button class="btn sm d" data-del="${x.id}">ลบ</button></td></tr>`).join('')}</tbody></table></div>`:(all.length?'<div class="empty">ไม่มีรายการประเภทนี้</div>':'<div class="empty">ยังไม่มีรายการในคลัง — เพิ่มทีละรายการ หรือดาวน์โหลดเทมเพลต Excel ไปกรอกแล้วอัปโหลด</div>')}`;
   const ow=$('#ow'); if(ow) ow.onchange=()=>{PAGES.store._owner=ow.value;rerender();};
   $('#ty').onchange=e=>{PAGES.store._type=e.target.value;rerender();};
@@ -479,7 +495,7 @@ PAGES.claims = (el,args) => {
   let C=DB.claims.filter(c=>gids.includes(c.groupId));
   const act=c=>!['transferred','cancelled'].includes(c.status);
   const list=C.filter(c=>(claimTab==='all'||(claimTab==='active'?act(c):!act(c)))&&(!q||c.ref.toLowerCase().includes(q)||(group(c.groupId)?.code||'').toLowerCase().includes(q))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-  const canNew=['student','advisor'].includes(ME.role);
+  const canNew=['student','advisor'].includes(myRole());
   el.innerHTML=`<div class="head-row"><div><h1>เงินสดย่อย</h1><p class="sub">ยื่นเบิกได้ไม่จำกัดครั้ง · หักงบเมื่อสถานะ "โอนแล้ว"</p></div>${canNew?`<a class="btn o" href="#/claims/new">${icon('plus')}ยื่นเบิกเงินสดย่อย</a>`:''}</div>
   <div class="row between" style="margin-bottom:12px"><div class="tabs" style="margin:0">${[['active','กำลังดำเนินการ'],['done','เสร็จสิ้น'],['all','ทั้งหมด']].map(([k,t])=>`<button data-t="${k}" class="${claimTab===k?'on':''}">${t}</button>`).join('')}</div>
   <input type="text" id="q" placeholder="ค้นหารหัสอ้างอิง เช่น PC-ATM-2570Q1-001" value="${esc(PAGES.claims._q||'')}" style="max-width:340px"></div>
@@ -575,11 +591,11 @@ function claimView(el,c){
   <div class="grid g3" style="margin-bottom:16px"><div class="stat p"><div class="l">ยอดขอเบิก</div><div class="v">${money(claimTotal(c))}</div></div><div class="stat"><div class="l">การเงินอนุมัติ</div><div class="v">${c.approvedAmount!=null?money(c.approvedAmount):'-'}</div></div><div class="stat o"><div class="l">โอนแล้ว (หักงบ)</div><div class="v">${c.status==='transferred'?money(c.transferredAmount):'-'}</div></div></div>
   ${acts?`<div class="row" style="margin-bottom:16px">${acts}</div>`:''}
   <div class="card"><div class="head-row"><h2 style="margin:0">เอกสาร</h2></div><div class="row">
-    ${(owner||ME.role==='admin')?`<button class="btn g" data-pdf="cover">${icon('dl')}ใบปะหน้า (ใบสรุปขอเบิก)</button>
+    ${(owner||myRole()==='admin')?`<button class="btn g" data-pdf="cover">${icon('dl')}ใบปะหน้า (ใบสรุปขอเบิก)</button>
     <button class="btn g" data-pdf="p7">${icon('dl')}แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว</button>
     ${c.lines.some(l=>l.docType==='cert')?`<button class="btn g" data-pdf="cert">${icon('dl')}ใบรับรองแทนใบเสร็จ (เติมรายการแล้ว)</button>`:''}`:''}
     ${sci?`<button class="btn g" data-pdf="expense" ${missingRef?'disabled title="ใส่เลขอ้างอิงให้ครบทุกรายการก่อน"':''}>${icon('dl')}Expense form (PDF)</button>`:''}
-  </div>${(owner||ME.role==='admin')?'<p class="small muted" style="margin:8px 0 0">ผู้ยื่นเบิกดาวน์โหลดใบปะหน้า พ.7 และใบรับรองแทนใบเสร็จ (ถ้ามี) ไปพิมพ์ ลงนาม แล้วส่งพร้อมเอกสารตัวจริงให้นักวิทย์</p>':''}${sci&&missingRef?'<p class="small muted" style="margin:8px 0 0">Expense form ดาวน์โหลดได้เมื่อทุกรายการมีเลขอ้างอิงของมหาวิทยาลัยแล้ว</p>':''}</div>
+  </div>${(owner||myRole()==='admin')?'<p class="small muted" style="margin:8px 0 0">ผู้ยื่นเบิกดาวน์โหลดใบปะหน้า พ.7 และใบรับรองแทนใบเสร็จ (ถ้ามี) ไปพิมพ์ ลงนาม แล้วส่งพร้อมเอกสารตัวจริงให้นักวิทย์</p>':''}${sci&&missingRef?'<p class="small muted" style="margin:8px 0 0">Expense form ดาวน์โหลดได้เมื่อทุกรายการมีเลขอ้างอิงของมหาวิทยาลัยแล้ว</p>':''}</div>
   <div class="card"><h2>รายการใบเสร็จ (เรียงตามแบบ Expense form)</h2><div class="tw"><table><thead><tr><th>#</th><th>ประเภท</th><th>วันที่</th><th>รายการ (บริษัท ร้านค้า)</th><th>เล่มที่/เลขที่</th><th>หมวด</th><th class="num">จำนวนเงิน</th><th>เลขอ้างอิง</th></tr></thead><tbody>${L.map((l,i)=>`<tr><td>${i+1}</td><td>${DOC_TYPES[l.docType]}</td><td>${thDate(l.date)}</td><td>${esc(l.vendor)}${l.docType==='cert'&&l.item?`<div class="small muted">${esc(l.item)} จำนวน ${esc(l.qty||'')}</div>`:''}${l.pay==='transfer'?' <span class="chip o">โอน · แนบสลิป</span>':''}</td><td>${esc(l.book)}</td><td>${esc(l.category)}</td><td class="num">${money(l.amount)}</td><td>${l.uniRef?esc(l.uniRef):'<span class="chip warn">รอนักวิทย์</span>'}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="6" class="right">รวม</td><td class="num">${money(claimTotal(c))}</td><td></td></tr></tfoot></table></div></div>
   <div class="grid g2"><div class="card"><h2>บัญชีรับเงิน</h2><p style="margin:0">${esc(c.bank.bank)}<br>ชื่อบัญชี ${esc(c.bank.name)}<br>เลขที่ ${esc(c.bank.no)}</p></div>
   <div class="card"><h2>ประวัติ</h2><ul class="hist">${c.history.map(h=>`<li><b>${thDateTime(h.at)}</b> · ${esc(uname(h.by))}<br>${esc(h.a)}</li>`).join('')}</ul></div></div>`;
@@ -604,7 +620,7 @@ async function claimStep(c,a){
 /* ---------- pages: groups ---------- */
 PAGES.groups = (el,args) => {
   if(args[0]) return groupView(el,group(args[0]));
-  const gs=myGroups(); const canUp=['admin','sci'].includes(ME.role);
+  const gs=myGroups(); const canUp=['admin','sci'].includes(myRole());
   el.innerHTML=`<div class="head-row"><div><h1>กลุ่มโครงงาน</h1><p class="sub">${gs.length} กลุ่ม</p></div>${canUp?`<div class="row"><button class="btn g" id="tpl">${icon('dl')}เทมเพลตข้อมูลโครงงาน (Excel)</button><label class="btn" style="margin:0">${icon('up')}อัปโหลดข้อมูลโครงงาน<input type="file" id="up" accept=".xlsx,.xls,.csv" hidden></label></div>`:''}</div>
   ${gs.length?`<div class="items">${gs.map(g=>{const b=budget(g);return `<div class="item click" data-go="${g.id}"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div><div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))} · นักวิทย์ ${esc(uname(g.sciId))}</div></div><div class="right"><div class="small muted">คงเหลือ</div><div class="num" style="font-weight:700;color:${b.left<0?'var(--bad)':'var(--ok)'}">${money(b.left)}</div></div></div>`;}).join('')}</div>`:'<div class="empty">ยังไม่มีกลุ่ม</div>'}`;
   $$('[data-go]').forEach(d=>d.onclick=()=>location.hash='#/groups/'+d.dataset.go);
@@ -616,7 +632,7 @@ PAGES.groups = (el,args) => {
     for(const [code,rs] of Object.entries(byG)){ const f=rs[0]; const br=(f[1]||'').toUpperCase().replace('PHA','RX');
       if(!BRANCHES[br]){ toast(`สาขาไม่ถูกต้องในกลุ่ม ${code}`); continue; }
       let adv=DB.users.find(u=>u.email.toLowerCase()===f[6].toLowerCase()); if(!adv&&f[6]){ adv={id:uid('u'),name:f[5],role:'advisor',email:f[6],phone:f[7],pw:'0000',mustChange:true,photo:''}; await Store.put('users',adv); nu++; }
-      const sci=DB.users.find(u=>u.email.toLowerCase()===f[8].toLowerCase()&&u.role==='sci') || (ME.role==='sci'?ME:null);
+      const sci=DB.users.find(u=>u.email.toLowerCase()===f[8].toLowerCase()&&isSci(u)) || (myRole()==='sci'?ME:null);
       const members=[]; let coord='';
       for(const r of rs){ let s=DB.users.find(u=>(u.studentId&&u.studentId===r[9])||u.email.toLowerCase()===r[11].toLowerCase());
         if(!s){ s={id:uid('u'),name:r[10],role:'student',studentId:r[9],email:r[11],phone:r[12],pw:'0000',mustChange:true,photo:''}; await Store.put('users',s); nu++; }
@@ -627,13 +643,13 @@ PAGES.groups = (el,args) => {
 };
 function groupView(el,g){
   if(!g){ el.innerHTML='<div class="empty">ไม่พบกลุ่ม</div>'; return; }
-  const canEdit=ME.role==='admin'||(ME.role==='sci'&&g.sciId===ME.id);
+  const canEdit=myRole()==='admin'||(myRole()==='sci'&&g.sciId===ME.id);
   el.innerHTML=`<a href="#/groups" class="small">← กลุ่มโครงงาน</a>${budgetCard(g)}
   <div class="grid g2"><div class="card"><div class="head-row"><h2 style="margin:0">สมาชิก (${g.members.length} คน)</h2></div><div class="tw"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>ติดต่อ</th></tr></thead><tbody>${g.members.map(id=>{const u=user(id);return `<tr><td>${esc(u.studentId||'')}</td><td>${esc(u.name)}</td><td class="small">${esc(u.email)}<br>${esc(u.phone||'')}</td></tr>`;}).join('')}</tbody></table></div></div>
   <div class="card"><h2>ผู้ดูแล</h2><p>อาจารย์ที่ปรึกษา: <b>${esc(uname(g.advisorId))}</b><br>นักวิทยาศาสตร์ประจำกลุ่ม: <b>${esc(uname(g.sciId))}</b><br>พนักงานห้องทดลอง: ${(g.staffIds||[]).map(uname).map(esc).join(', ')||'-'}</p>
   ${canEdit?`<button class="btn g" id="eg">แก้ไขข้อมูลกลุ่ม</button>`:''}</div></div>`;
   if(canEdit) $('#eg').onclick=()=>{
-    const scis=DB.users.filter(u=>u.role==='sci'), staff=DB.users.filter(u=>u.role==='staff'), advs=DB.users.filter(u=>u.role==='advisor');
+    const scis=DB.users.filter(isSci), staff=DB.users.filter(u=>rolesOf(u).some(isStaffRole)), advs=DB.users.filter(u=>u.role==='advisor');
     const m=modal('แก้ไขข้อมูลกลุ่ม',`<div class="grid g2"><div class="f"><label>รหัสกลุ่ม</label><input id="c" type="text" value="${esc(g.code)}"></div><div class="f"><label>สาขา</label><select id="b">${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}" ${k===g.branch?'selected':''}>${t}</option>`).join('')}</select></div><div class="f"><label>ภาคการศึกษา</label><input id="tm" type="number" value="${g.term}"></div><div class="f"><label>ปีการศึกษา</label><input id="yr" type="number" value="${g.year}"></div></div>
       <div class="f"><label>ชื่อโครงงาน</label><input id="t" type="text" value="${esc(g.title)}"></div>
       <div class="grid g2"><div class="f"><label>อาจารย์ที่ปรึกษา</label><select id="a">${advs.map(u=>`<option value="${u.id}" ${u.id===g.advisorId?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div><div class="f"><label>นักวิทย์ประจำกลุ่ม</label><select id="s">${scis.map(u=>`<option value="${u.id}" ${u.id===g.sciId?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div></div>
@@ -658,13 +674,13 @@ PAGES.reports = el => {
 /* ---------- pages: docs ---------- */
 PAGES.docs = el => {
   const g=myGroups()[0]; const S=DB.settings;
-  const p7 = ME.role==='student'&&g ? [['p7_'+g.branch,'แบบ พ.7 ('+BRANCHES[g.branch]+') — ฉบับเปล่า']] : Object.keys(BRANCHES).map(b=>['p7_'+b,'แบบ พ.7 '+BRANCHES[b]+' — ฉบับเปล่า']);
-  el.innerHTML=`<div class="head-row"><div><h1>เอกสารดาวน์โหลด</h1><p class="sub">แบบฟอร์มสำหรับการเบิกและการทำโครงงาน</p></div>${ME.role==='admin'?`<button class="btn" id="add">${icon('plus')}เพิ่มเอกสาร</button>`:''}</div>
+  const p7 = myRole()==='student'&&g ? [['p7_'+g.branch,'แบบ พ.7 ('+BRANCHES[g.branch]+') — ฉบับเปล่า']] : Object.keys(BRANCHES).map(b=>['p7_'+b,'แบบ พ.7 '+BRANCHES[b]+' — ฉบับเปล่า']);
+  el.innerHTML=`<div class="head-row"><div><h1>เอกสารดาวน์โหลด</h1><p class="sub">แบบฟอร์มสำหรับการเบิกและการทำโครงงาน</p></div>${myRole()==='admin'?`<button class="btn" id="add">${icon('plus')}เพิ่มเอกสาร</button>`:''}</div>
   <div class="items">${p7.map(([k,t])=>`<div class="item"><div><div class="t">${esc(t)}</div><div class="m">ใช้แนบการเบิกเงินสดย่อย (ในหน้าคำขอเบิก ระบบเติมยอดเงินให้อัตโนมัติ)</div></div><a class="btn g sm" href="${esc(S.forms[k]||'')}" download>${icon('dl')}ดาวน์โหลด</a></div>`).join('')}
   <div class="item"><div><div class="t">ใบรับรองแทนใบเสร็จรับเงิน (แบบฟอร์มการเงิน) — ฉบับเปล่า</div><div class="m">ในหน้าคำขอเบิก ระบบเติมรายการ ยอดเงิน และชื่อผู้ยื่นให้อัตโนมัติ · ผู้ยื่นเบิกต้องลงนาม</div></div><a class="btn g sm" href="${esc(S.forms.cert||'forms/cert-receipt.pdf')}" download>${icon('dl')}ดาวน์โหลด</a></div>
   <div class="item"><div><div class="t">ตัวอย่างใบเสร็จรับเงินที่สมบูรณ์</div><div class="m">ต้องมีเลขประจำตัวผู้เสียภาษีของผู้ขาย และจำนวนเงินทั้งตัวเลขและตัวหนังสือ · ถ้าโอนเงิน แนบสลิปพิมพ์ A4</div></div><a class="btn g sm" href="forms/sample-receipt.pdf" target="_blank" rel="noopener">${icon('dl')}เปิดดู</a></div>
-  ${DB.docs.map(d=>`<div class="item"><div><div class="t">${esc(d.name)}</div><div class="m">${esc(d.note||'')}</div></div><div class="row">${d.url?`<a class="btn g sm" href="${esc(d.url)}" download="${esc(d.fileName||d.name)}" target="_blank" rel="noopener">${icon('dl')}ดาวน์โหลด</a>`:'<span class="chip warn">ยังไม่มีไฟล์</span>'}${ME.role==='admin'?` <button class="btn sm g" data-ed="${d.id}">แก้ไข</button> <button class="btn sm d" data-del="${d.id}">ลบ</button>`:''}</div></div>`).join('')}</div>`;
-  if(ME.role!=='admin') return;
+  ${DB.docs.map(d=>`<div class="item"><div><div class="t">${esc(d.name)}</div><div class="m">${esc(d.note||'')}</div></div><div class="row">${d.url?`<a class="btn g sm" href="${esc(d.url)}" download="${esc(d.fileName||d.name)}" target="_blank" rel="noopener">${icon('dl')}ดาวน์โหลด</a>`:'<span class="chip warn">ยังไม่มีไฟล์</span>'}${myRole()==='admin'?` <button class="btn sm g" data-ed="${d.id}">แก้ไข</button> <button class="btn sm d" data-del="${d.id}">ลบ</button>`:''}</div></div>`).join('')}</div>`;
+  if(myRole()!=='admin') return;
   const edit=d=>{ d=d||{id:uid('d'),name:'',url:'',note:''};
     const m=modal(d.name?'แก้ไขเอกสาร':'เพิ่มเอกสาร',`<div class="f"><label>ชื่อเอกสาร</label><input id="n" type="text" value="${esc(d.name)}"></div><div class="f"><label>คำอธิบาย</label><input id="no" type="text" value="${esc(d.note||'')}"></div><div class="f"><label>ลิงก์ไฟล์ (เช่น Google Drive) หรือเลือกไฟล์จากเครื่อง (ไม่เกิน 2 MB)</label><input id="u" type="text" value="${esc(d.url&&!d.url.startsWith('data:')?d.url:'')}" placeholder="https://..."><input id="f" type="file" style="margin-top:6px"></div>`,{foot:`<button class="btn" data-ok>บันทึก</button>`});
     $('[data-ok]',m.el).onclick=async()=>{ d.name=$('#n',m.el).value.trim(); d.note=$('#no',m.el).value.trim(); if(!d.name) return; const fi=$('#f',m.el);
@@ -678,17 +694,18 @@ PAGES.docs = el => {
 PAGES.users = el => {
   const q=(PAGES.users._q||'').toLowerCase(); const role=PAGES.users._r||'all';
   const pr=DB.profileReqs.filter(p=>p.status==='pending');
-  const us=DB.users.filter(u=>(role==='all'||u.role===role)&&(!q||(u.name+u.email+(u.studentId||'')).toLowerCase().includes(q)));
+  const us=DB.users.filter(u=>(role==='all'||rolesOf(u).includes(role))&&(!q||(u.name+u.email+(u.studentId||'')).toLowerCase().includes(q)));
   el.innerHTML=`<div class="head-row"><div><h1>ผู้ใช้</h1><p class="sub">${DB.users.length} บัญชี</p></div><button class="btn" id="add">${icon('plus')}เพิ่มผู้ใช้</button></div>
   ${pr.length?`<div class="card"><h2>คำขอแก้ไขข้อมูลโปรไฟล์ (${pr.length})</h2><div class="items">${pr.map(p=>`<div class="item"><div><div class="t">${esc(uname(p.uid))}</div><div class="m">${Object.entries(p.changes).map(([k,v])=>`${esc({name:'ชื่อ-สกุล',phone:'เบอร์โทร',email:'อีเมล'}[k]||k)}: ${esc(user(p.uid)[k]||'-')} → <b>${esc(v)}</b>`).join('<br>')}</div></div><div class="row"><button class="btn sm" data-ap="${p.id}">อนุมัติ</button><button class="btn sm d" data-rj="${p.id}">ไม่อนุมัติ</button></div></div>`).join('')}</div></div>`:''}
   <div class="row" style="margin-bottom:12px"><select id="r" style="max-width:220px"><option value="all">ทุกบทบาท</option>${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${k===role?'selected':''}>${t}</option>`).join('')}</select><input type="text" id="q" placeholder="ค้นหาชื่อ อีเมล รหัสนักศึกษา" value="${esc(PAGES.users._q||'')}" style="max-width:320px"></div>
-  <div class="tw"><table><thead><tr><th>ชื่อ</th><th>บทบาท</th><th>อีเมล</th><th>รหัสนักศึกษา</th><th></th></tr></thead><tbody>${us.map(u=>`<tr><td>${esc(u.name)}</td><td>${ROLES[u.role]}</td><td>${esc(u.email)}</td><td>${esc(u.studentId||'')}</td><td class="act"><button class="btn sm g" data-ed="${u.id}">แก้ไข</button> <button class="btn sm g" data-rs="${u.id}">รีเซ็ตรหัสผ่าน</button></td></tr>`).join('')}</tbody></table></div>`;
+  <div class="tw"><table><thead><tr><th>ชื่อ</th><th>บทบาท</th><th>หน่วย/แขนง</th><th>อีเมล</th><th>รหัสนักศึกษา</th><th></th></tr></thead><tbody>${us.map(u=>`<tr><td>${esc(u.name)}</td><td>${rolesOf(u).map(r=>ROLES[r]).join(' / ')}</td><td class="small">${esc(unitLabel(u))}</td><td>${esc(u.email)}</td><td>${esc(u.studentId||'')}</td><td class="act"><button class="btn sm g" data-ed="${u.id}">แก้ไข</button> <button class="btn sm g" data-rs="${u.id}">รีเซ็ตรหัสผ่าน</button></td></tr>`).join('')}</tbody></table></div>`;
   $('#r').onchange=e=>{PAGES.users._r=e.target.value;rerender();};
   const qi=$('#q'); qi.oninput=()=>{PAGES.users._q=qi.value; clearTimeout(qi._t); qi._t=setTimeout(()=>{rerender(); const n=$('#q'); n.focus(); n.setSelectionRange(n.value.length,n.value.length);},350);};
   const edit=u=>{ u=u||{id:uid('u'),name:'',role:'sci',email:'',phone:'',pw:'0000',mustChange:true,photo:''};
-    const m=modal(u.name?'แก้ไขผู้ใช้':'เพิ่มผู้ใช้',`<div class="grid g2"><div class="f"><label>ชื่อ-สกุล</label><input id="n" type="text" value="${esc(u.name)}"></div><div class="f"><label>บทบาท</label><select id="r">${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${k===u.role?'selected':''}>${t}</option>`).join('')}</select></div><div class="f"><label>อีเมล</label><input id="e" type="email" value="${esc(u.email)}"></div><div class="f"><label>เบอร์โทร</label><input id="p" type="tel" value="${esc(u.phone||'')}"></div><div class="f"><label>รหัสนักศึกษา (ถ้ามี)</label><input id="s" type="text" value="${esc(u.studentId||'')}"></div></div><p class="small muted">ผู้ใช้ใหม่ใช้รหัสผ่านเริ่มต้น 0000 และต้องเปลี่ยนเมื่อเข้าครั้งแรก</p>`,{foot:`<button class="btn" data-ok>บันทึก</button>`});
+    const m=modal(u.name?'แก้ไขผู้ใช้':'เพิ่มผู้ใช้',`<div class="grid g2"><div class="f"><label>ชื่อ-สกุล</label><input id="n" type="text" value="${esc(u.name)}"></div><div class="f"><label>บทบาท</label><select id="r">${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${k===u.role?'selected':''}>${t}</option>`).join('')}</select></div><div class="f"><label>อีเมล</label><input id="e" type="email" value="${esc(u.email)}"></div><div class="f"><label>เบอร์โทร</label><input id="p" type="tel" value="${esc(u.phone||'')}"></div><div class="f"><label>รหัสนักศึกษา (ถ้ามี)</label><input id="s" type="text" value="${esc(u.studentId||'')}"></div><div class="f"><label>สาขา/หน่วย/แขนง</label><input id="un" type="text" value="${esc(u.unit||'')}" placeholder="เช่น เภสัชศาสตร์ · แขนงเภสัชเคมี"></div></div>
+      <label>บทบาทเพิ่มเติม (คนเดียวมีหลายบทบาทได้ สลับได้ที่แถบด้านข้าง)</label><div class="row">${['admin','head','exec','sci','scistaff','staff'].map(r=>`<label class="check"><input type="checkbox" data-xr="${r}" ${rolesOf(u).includes(r)&&r!==u.role?'checked':''}> ${ROLES[r]}</label>`).join('')}</div><p class="small muted">ผู้ใช้ใหม่ใช้รหัสผ่านเริ่มต้น 0000 และต้องเปลี่ยนเมื่อเข้าครั้งแรก</p>`,{foot:`<button class="btn" data-ok>บันทึก</button>`});
     $('[data-ok]',m.el).onclick=async()=>{ const e=$('#e',m.el).value.trim(); if(!$('#n',m.el).value.trim()||!e) return; if(DB.users.some(x=>x.id!==u.id&&x.email.toLowerCase()===e.toLowerCase())){toast('อีเมลนี้มีในระบบแล้ว');return;}
-      Object.assign(u,{name:$('#n',m.el).value.trim(),role:$('#r',m.el).value,email:e,phone:$('#p',m.el).value.trim(),studentId:$('#s',m.el).value.trim()}); await Store.put('users',u); m.close(); rerender(); }; };
+      const pr=$('#r',m.el).value; const extra=$$('[data-xr]',m.el).filter(x=>x.checked).map(x=>x.dataset.xr).filter(r=>r!==pr); Object.assign(u,{name:$('#n',m.el).value.trim(),role:pr,roles:extra.length?[pr,...extra]:undefined,email:e,phone:$('#p',m.el).value.trim(),studentId:$('#s',m.el).value.trim(),unit:$('#un',m.el).value.trim()}); await Store.put('users',u); m.close(); rerender(); }; };
   $('#add').onclick=()=>edit(null); $$('[data-ed]').forEach(b=>b.onclick=()=>edit(user(b.dataset.ed)));
   $$('[data-rs]').forEach(b=>b.onclick=async()=>{ const u=user(b.dataset.rs); if(await confirmBox('รีเซ็ตรหัสผ่าน',`ตั้งรหัสผ่านของ ${esc(u.name)} เป็น 0000 และให้เปลี่ยนเมื่อเข้าครั้งถัดไป?`,'รีเซ็ต')){ if(!DEMO) await api('resetPassword',{uid:u.id}); u.pw='0000'; u.mustChange=true; await Store.put('users',u); toast('รีเซ็ตแล้ว'); } });
   $$('[data-ap]').forEach(b=>b.onclick=async()=>{ const p=DB.profileReqs.find(x=>x.id===b.dataset.ap); const u=user(p.uid); Object.assign(u,p.changes); p.status='approved'; await Store.put('users',u); await Store.put('profileReqs',p); toast('อนุมัติแล้ว'); rerender(); });
@@ -721,14 +738,14 @@ PAGES.settings = el => {
 /* ---------- pages: profile / about ---------- */
 PAGES.profile = el => {
   const pend=DB.profileReqs.find(p=>p.uid===ME.id&&p.status==='pending');
-  el.innerHTML=`<h1>โปรไฟล์ของฉัน</h1><p class="sub">${esc(ROLES[ME.role])}</p>
+  el.innerHTML=`<h1>โปรไฟล์ของฉัน</h1><p class="sub">${esc(ROLES[myRole()])}</p>
   <div class="card"><div class="row">${avatar(ME,'lg')}<div><label class="btn g" style="margin:0">เปลี่ยนรูปโปรไฟล์<input type="file" id="ph" accept="image/*" hidden></label><p class="small muted">เปลี่ยนรูปได้ทันที</p></div></div></div>
   <div class="card"><h2>ข้อมูลส่วนตัว</h2>${pend?'<div class="note o">มีคำขอแก้ไขข้อมูลรอผู้ดูแลระบบอนุมัติ</div>':''}<div class="grid g2"><div class="f"><label>ชื่อ-สกุล</label><input id="n" type="text" value="${esc(ME.name)}"></div><div class="f"><label>เบอร์โทร</label><input id="p" type="tel" value="${esc(ME.phone||'')}"></div><div class="f"><label>อีเมล</label><input id="e" type="email" value="${esc(ME.email)}"></div>${ME.studentId?`<div class="f"><label>รหัสนักศึกษา</label><input type="text" value="${esc(ME.studentId)}" disabled></div>`:''}</div>
-  <button class="btn" id="req">${ME.role==='admin'?'บันทึก':'ส่งคำขอแก้ไข (รอผู้ดูแลอนุมัติ)'}</button></div>
+  <button class="btn" id="req">${myRole()==='admin'?'บันทึก':'ส่งคำขอแก้ไข (รอผู้ดูแลอนุมัติ)'}</button></div>
   <div class="card"><h2>เปลี่ยนรหัสผ่าน</h2><div class="grid g2"><div class="f"><label>รหัสผ่านใหม่</label><input id="p1" type="password" autocomplete="new-password"></div><div class="f"><label>ยืนยัน</label><input id="p2" type="password" autocomplete="new-password"></div></div><button class="btn g" id="cp">เปลี่ยนรหัสผ่าน</button></div>`;
   $('#ph').onchange=async e=>{ const url=await readFile(e.target,false); const img=new Image(); img.onload=async()=>{ const c=document.createElement('canvas'); const s=256; c.width=c.height=s; const k=Math.max(s/img.width,s/img.height); const ctx=c.getContext('2d'); ctx.drawImage(img,(s-img.width*k)/2,(s-img.height*k)/2,img.width*k,img.height*k); ME.photo=c.toDataURL('image/jpeg',.82); await Store.put('users',ME); toast('เปลี่ยนรูปแล้ว'); rerender(); }; img.src=url; };
   $('#req').onclick=async()=>{ const ch={}; [['name','n'],['phone','p'],['email','e']].forEach(([k,id])=>{ const v=$('#'+id).value.trim(); if(v!==(ME[k]||'')) ch[k]=v; }); if(!Object.keys(ch).length){toast('ไม่มีการเปลี่ยนแปลง');return;}
-    if(ME.role==='admin'){ Object.assign(ME,ch); await Store.put('users',ME); toast('บันทึกแล้ว'); rerender(); return; }
+    if(myRole()==='admin'){ Object.assign(ME,ch); await Store.put('users',ME); toast('บันทึกแล้ว'); rerender(); return; }
     await Store.put('profileReqs',{id:uid('pr'),uid:ME.id,changes:ch,status:'pending',at:nowIso()}); toast('ส่งคำขอแล้ว รอผู้ดูแลอนุมัติ'); rerender(); };
   $('#cp').onclick=async()=>{ const a=$('#p1').value,b=$('#p2').value; if(a.length<6){toast('อย่างน้อย 6 ตัว');return;} if(a!==b){toast('รหัสผ่านไม่ตรงกัน');return;} if(!DEMO) await api('changePassword',{password:a}); else { ME.pw=a; await Store.put('users',ME); } toast('เปลี่ยนรหัสผ่านแล้ว'); $('#p1').value=$('#p2').value=''; };
 };

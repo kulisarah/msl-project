@@ -32,7 +32,7 @@ a{color:var(--p700)}
 .nav a.on{background:var(--p600);color:#fff}
 .nav a.on svg{stroke:#fff}
 .nav .badge{margin-left:auto}
-.side .me{border-top:1px solid var(--line);padding-top:10px;display:flex;gap:10px;align-items:center}
+.side .me{border-top:1px solid var(--line);padding-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
 .topbar{display:none}
 .content{padding:24px 28px 40px;max-width:1180px;width:100%}
