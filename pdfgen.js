@@ -147,6 +147,43 @@ const PDFGEN = {
     await D.save(fileSafe(`${c.ref}_พ7.pdf`));
   },
 
+
+  /* ---------- ใบรับรองแทนใบเสร็จ: fill the finance form (as many items as fit the 12-row table) ---------- */
+  async cert(c){
+    const url=DB.settings.forms.cert||'forms/cert-receipt.pdf';
+    const src=await (await fetch(url)).arrayBuffer();
+    const items=c.lines.filter(l=>l.docType==='cert').slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.book).localeCompare(String(b.book),'th',{numeric:true}));
+    if(!items.length) throw new Error('ไม่มีรายการที่ใช้ใบรับรองแทนใบเสร็จ');
+    const L=await loadPdfLib(); await ensureFonts();
+    const ROWS=12, top0=248.2, rh=20.0, X={d1:49.2,d2:134.8,s1:135.3,s2:395.8,b1:395.8,b2:456.1,t1:456.1,t2:479.6}, FS=10.5;
+    // pack items into pages; each item = description lines (wrapped), never split across pages
+    const pages=[]; let cur={rows:0,items:[]};
+    for(const it of items){ const desc=`${(it.item||it.vendor||'').trim()} จำนวน ${(it.qty||'').trim()}`.trim(); const lines=wrapThai(desc,FS,false,X.s2-X.s1-10).slice(0,ROWS);
+      if(cur.rows+lines.length>ROWS){ pages.push(cur); cur={rows:0,items:[]}; }
+      cur.items.push({it,lines}); cur.rows+=lines.length; }
+    pages.push(cur);
+    const out=await L.PDFDocument.create(); const tpl=await L.PDFDocument.load(src);
+    const D=new Doc(L,out); const claimant=user(c.claimantId);
+    const splitAmt=n=>{ const [b,s]=(Math.round(n*100)/100).toFixed(2).split('.'); return [Number(b).toLocaleString('th-TH'),s]; };
+    for(const pg of pages){
+      const [pp]=await out.copyPages(tpl,[0]); out.addPage(pp); D.page=pp; const sz=pp.getSize(); D.W=sz.width; D.H=sz.height;
+      await D.text(thDate(c.createdAt), (423+531)/2, 181.5, {size:11, align:'center'});
+      let r=0, total=0;
+      for(const {it,lines} of pg.items){
+        const yb=top0+r*rh+14.5;
+        await D.text(thDate(it.date), (X.d1+X.d2)/2, yb, {size:FS, align:'center'});
+        for(let k=0;k<lines.length;k++) await D.text(lines[k], X.s1+5, top0+(r+k)*rh+14.5, {size:FS, maxW:X.s2-X.s1-8});
+        const [b,s]=splitAmt(it.amount); const lastY=top0+(r+lines.length-1)*rh+14.5;
+        await D.text(b, X.b2-4, lastY, {size:FS, align:'right'}); await D.text(s, (X.t1+X.t2)/2, lastY, {size:FS, align:'center'});
+        total+=Number(it.amount)||0; r+=lines.length;
+      }
+      const [tb,ts]=splitAmt(total);
+      await D.text(tb, X.b2-4, 507.5, {size:11, bold:true, align:'right'}); await D.text(ts, (X.t1+X.t2)/2, 507.5, {size:11, bold:true, align:'center'});
+      await D.text(bahtText(total), (150+500)/2, 571, {size:11, align:'center', maxW:340});
+      await D.text(claimant.name||'', (330+437)/2, 721.5, {size:11, align:'center', maxW:115});
+    }
+    await D.save(fileSafe(`${c.ref}_ใบรับรองแทนใบเสร็จ.pdf`));
+  },
   /* ---------- Expense form ---------- */
   async expense(c){
     if(c.lines.some(l=>!String(l.uniRef||'').trim())) throw new Error('ยังใส่เลขอ้างอิงไม่ครบ');

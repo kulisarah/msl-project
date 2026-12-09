@@ -91,7 +91,7 @@ function seed(){
     courses:{ATM:{name:'โครงการพิเศษทางการแพทย์แผนไทยประยุกต์',code:'ATM64-485'}, RX:{name:'ปัญหาพิเศษทางด้านเภสัชกรรม',code:'PHA62-570'}, SSE:{name:'โครงงานด้านวิทยาศาสตร์การกีฬา',code:'SSE63-381'}},
     categories:['ค่าถ่ายเอกสาร','ค่าเดินทาง','ค่าขอจริยธรรม','ค่าโปสเตอร์','ค่าตัวอย่าง','ค่าตอบแทน subject','ค่าบริการวิเคราะห์/ทดสอบ','ค่าสารเคมี','ค่าวัสดุและอุปกรณ์'],
     checklist:['ใบเสร็จรับเงิน/บิลเงินสด ที่สมบูรณ์ (ชื่อ-ที่อยู่ผู้ขาย เลขประจำตัวผู้เสียภาษีของผู้ขาย ผู้ซื้อในนามมหาวิทยาลัยวลัยลักษณ์ วันที่ เล่มที่ เลขที่ รายการ จำนวนเงินเป็นตัวเลขและตัวหนังสือ ลายมือชื่อผู้รับเงิน)','กรณีไม่ได้ชำระเป็นเงินสด: สลิปการโอนเงินไปยังผู้ขาย พิมพ์ลงกระดาษ A4','ใบสำคัญรับเงิน พร้อมสำเนาบัตรผู้รับเงิน (ถ้ามี)','ใบรับรองแทนใบเสร็จ ตามแบบฟอร์มของการเงิน ลงนามโดยผู้ยื่นเบิก (ถ้ามี)','บิล/ใบเสร็จที่เล็กกว่า A4 แปะลงบนกระดาษ A4 และไม่ใช้กระดาษ Reuse','แบบ พ.7 ที่กรอกและลงนามแล้ว','ใบสรุปขอเบิก (ใบปะหน้า) ลงนามแล้ว'],
-    forms:{p7_ATM:'forms/p7-ATM.pdf', p7_RX:'forms/p7-RX.pdf', p7_SSE:'forms/p7-SSE.pdf'},
+    forms:{p7_ATM:'forms/p7-ATM.pdf', p7_RX:'forms/p7-RX.pdf', p7_SSE:'forms/p7-SSE.pdf', cert:'forms/cert-receipt.pdf'},
     reminderDays:7
   };
   const U = [];
@@ -138,7 +138,7 @@ function seed(){
     {id:'c1',ref:`PC-ATM-${pp.fy}Q${pp.q}-001`,groupId:'g1',claimantId:'s1',status:'transferred',createdAt:ago(40),
       bank:{bank:'ธนาคารกรุงไทย',name:'นางสาวกานดา มีสุข',no:'xxx-x-x1234-x'},
       lines:[{id:'l1',docType:'full',category:'ค่าวัสดุและอุปกรณ์',date:ago(45).slice(0,10),vendor:'ร้านวิทยาภัณฑ์',book:'12/345',amount:1250,uniRef:'WU-6812-0001'},
-             {id:'l2',docType:'cert',category:'ค่าเดินทาง',date:ago(44).slice(0,10),vendor:'ค่าน้ำมันรถเก็บตัวอย่าง',book:'-',amount:400,uniRef:'WU-6812-0002'}],
+             {id:'l2',docType:'cert',category:'ค่าเดินทาง',date:ago(44).slice(0,10),vendor:'ค่าน้ำมันรถเก็บตัวอย่าง',item:'น้ำมันรถยนต์ (เก็บตัวอย่างสมุนไพร)',qty:'12 ลิตร',book:'-',amount:400,uniRef:'WU-6812-0002'}],
       approvedAmount:1650,transferredAmount:1650,checks:[true,true,true,true,true],
       history:[{at:ago(40),by:'s1',a:'ยื่นเบิก'},{at:ago(38),by:'sci1',a:'ได้รับเอกสาร'},{at:ago(36),by:'sci1',a:'ส่งการเงิน'},{at:ago(30),by:'sci1',a:'การเงินอนุมัติ 1,650.00 บาท'},{at:ago(28),by:'sci1',a:'โอนแล้ว 1,650.00 บาท'}]},
     {id:'c2',ref:`PC-SSE-${ps.fy}Q${ps.q}-001`,groupId:'g3',claimantId:'s6',status:'submitted',createdAt:ago(2),
@@ -155,7 +155,7 @@ function seed(){
 }
 
 /* ---------- data store ---------- */
-function migrate(){ const ck=DB.settings.checklist||[]; if(!ck.some(t=>t.includes('Reuse'))){ DB.settings.checklist=seed().settings.checklist; Store.persist(); } }
+function migrate(){ DB.settings.forms=DB.settings.forms||{}; if(!DB.settings.forms.cert){ DB.settings.forms.cert='forms/cert-receipt.pdf'; Store.persist(); } const ck=DB.settings.checklist||[]; if(!ck.some(t=>t.includes('Reuse'))){ DB.settings.checklist=seed().settings.checklist; Store.persist(); } }
 let DB = null, ME = null;
 const Store = {
   async load(){
@@ -493,6 +493,7 @@ function claimEditor(el, c){
       <div class="f"><label>หมวดค่าใช้จ่าย</label><select data-f="category" data-i="${i}">${cats.map(t=>`<option ${t===l.category?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
       <div class="f"><label>วันที่ในใบเสร็จ</label><input type="date" data-f="date" data-i="${i}" value="${esc(l.date)}"></div>
       <div class="f"><label>รายการ (บริษัท ร้านค้า)</label><input type="text" data-f="vendor" data-i="${i}" value="${esc(l.vendor)}"></div>
+      ${l.docType==='cert'?`<div class="f"><label>ชื่อรายการที่ซื้อ (ลงใบรับรองฯ)</label><input type="text" data-f="item" data-i="${i}" value="${esc(l.item||'')}" placeholder="เช่น ถุงมือไนไตรล์"></div><div class="f"><label>จำนวนที่ซื้อ</label><input type="text" data-f="qty" data-i="${i}" value="${esc(l.qty||'')}" placeholder="เช่น 2 กล่อง"></div>`:''}
       <div class="f"><label>เล่มที่/เลขที่</label><input type="text" data-f="book" data-i="${i}" value="${esc(l.book)}"></div>
       <div class="f"><label>จำนวนเงิน (บาท)</label><input type="number" step="0.01" min="0" data-f="amount" data-i="${i}" value="${l.amount||''}"></div>
       <div class="f"><label>วิธีชำระเงินให้ผู้ขาย</label><select data-f="pay" data-i="${i}"><option value="cash" ${l.pay!=='transfer'?'selected':''}>เงินสด</option><option value="transfer" ${l.pay==='transfer'?'selected':''}>โอน / สแกนจ่าย (แนบสลิป A4)</option></select></div>
@@ -505,13 +506,14 @@ function claimEditor(el, c){
     <div class="note" style="margin-top:10px">ค่าใช้จ่ายเบิกได้เฉพาะ ค่าวัสดุ อุปกรณ์ สารเคมี วัตถุดิบ ตัวอย่างอาหาร ค่าน้ำมันรถ ค่าถ่ายเอกสาร — ค่าคู่มือต่าง ๆ ค่าที่พัก ค่าใช้จ่ายเกี่ยวกับการถ่ายรูป เบิกไม่ได้</div></div>
     <div class="row"><button class="btn ${isNew?'o':''}" id="save">${isNew?'ส่งคำขอเบิก':'บันทึก'}</button><a class="btn g" href="#/claims${isNew?'':'/'+c.id}">ยกเลิก</a></div>`;
     const g2=$('#grp'); if(g2) g2.onchange=()=>{c.groupId=g2.value;draw();};
-    $$('[data-f]').forEach(inp=>inp.oninput=inp.onchange=()=>{ const l=c.lines[inp.dataset.i]; l[inp.dataset.f]=inp.dataset.f==='amount'?Number(inp.value)||0:inp.value; $('#tot').textContent=money(claimTotal(c)); });
+    $$('[data-f]').forEach(inp=>inp.oninput=inp.onchange=e=>{ const l=c.lines[inp.dataset.i]; l[inp.dataset.f]=inp.dataset.f==='amount'?Number(inp.value)||0:inp.value; $('#tot').textContent=money(claimTotal(c)); if(inp.dataset.f==='docType'&&e.type==='change') draw(); });
     $$('[data-rm]').forEach(b=>b.onclick=()=>{ if(c.lines.length===1){toast('ต้องมีอย่างน้อย 1 รายการ');return;} c.lines.splice(Number(b.dataset.rm),1); draw(); });
     $('#addl').onclick=()=>{ c.lines.push(blank()); draw(); };
     $$('[data-ck]').forEach(k=>k.onchange=()=>{c.checks[k.dataset.ck]=k.checked;});
     ['bk','bn','bno'].forEach(id=>$('#'+id).oninput=()=>{ c.bank={bank:$('#bk').value,name:$('#bn').value,no:$('#bno').value}; });
     $('#save').onclick=async()=>{
       const bad=c.lines.find(l=>!l.vendor.trim()||!l.date||!(l.amount>0)); if(bad){ toast('กรอกวันที่ ร้านค้า และจำนวนเงินให้ครบทุกรายการ'); return; }
+      if(c.lines.some(l=>l.docType==='cert'&&(!String(l.item||'').trim()||!String(l.qty||'').trim()))){ toast('รายการที่ใช้ใบรับรองแทนใบเสร็จ ต้องกรอกชื่อรายการที่ซื้อและจำนวน'); return; }
       if(!c.bank.bank||!c.bank.name||!c.bank.no){ toast('กรอกข้อมูลบัญชีรับเงินให้ครบ'); return; }
       const slipIdx=DB.settings.checklist.findIndex(t=>t.includes('สลิป')); if(c.lines.some(l=>l.pay==='transfer')&&slipIdx>=0&&!c.checks[slipIdx]){ toast('มีรายการที่โอนเงิน — ติ๊กยืนยันว่าแนบสลิปโอนเงิน (พิมพ์ A4) แล้ว'); return; }
       if(isNew){
@@ -556,10 +558,11 @@ function claimView(el,c){
   ${acts?`<div class="row" style="margin-bottom:16px">${acts}</div>`:''}
   <div class="card"><div class="head-row"><h2 style="margin:0">เอกสาร</h2></div><div class="row">
     ${(owner||ME.role==='admin')?`<button class="btn g" data-pdf="cover">${icon('dl')}ใบปะหน้า (ใบสรุปขอเบิก)</button>
-    <button class="btn g" data-pdf="p7">${icon('dl')}แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว</button>`:''}
+    <button class="btn g" data-pdf="p7">${icon('dl')}แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว</button>
+    ${c.lines.some(l=>l.docType==='cert')?`<button class="btn g" data-pdf="cert">${icon('dl')}ใบรับรองแทนใบเสร็จ (เติมรายการแล้ว)</button>`:''}`:''}
     ${sci?`<button class="btn g" data-pdf="expense" ${missingRef?'disabled title="ใส่เลขอ้างอิงให้ครบทุกรายการก่อน"':''}>${icon('dl')}Expense form (PDF)</button>`:''}
-  </div>${(owner||ME.role==='admin')?'<p class="small muted" style="margin:8px 0 0">ผู้ยื่นเบิกดาวน์โหลดใบปะหน้าและ พ.7 ไปพิมพ์ ลงนาม แล้วส่งพร้อมเอกสารตัวจริงให้นักวิทย์</p>':''}${sci&&missingRef?'<p class="small muted" style="margin:8px 0 0">Expense form ดาวน์โหลดได้เมื่อทุกรายการมีเลขอ้างอิงของมหาวิทยาลัยแล้ว</p>':''}</div>
-  <div class="card"><h2>รายการใบเสร็จ (เรียงตามแบบ Expense form)</h2><div class="tw"><table><thead><tr><th>#</th><th>ประเภท</th><th>วันที่</th><th>รายการ (บริษัท ร้านค้า)</th><th>เล่มที่/เลขที่</th><th>หมวด</th><th class="num">จำนวนเงิน</th><th>เลขอ้างอิง</th></tr></thead><tbody>${L.map((l,i)=>`<tr><td>${i+1}</td><td>${DOC_TYPES[l.docType]}</td><td>${thDate(l.date)}</td><td>${esc(l.vendor)}${l.pay==='transfer'?' <span class="chip o">โอน · แนบสลิป</span>':''}</td><td>${esc(l.book)}</td><td>${esc(l.category)}</td><td class="num">${money(l.amount)}</td><td>${l.uniRef?esc(l.uniRef):'<span class="chip warn">รอนักวิทย์</span>'}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="6" class="right">รวม</td><td class="num">${money(claimTotal(c))}</td><td></td></tr></tfoot></table></div></div>
+  </div>${(owner||ME.role==='admin')?'<p class="small muted" style="margin:8px 0 0">ผู้ยื่นเบิกดาวน์โหลดใบปะหน้า พ.7 และใบรับรองแทนใบเสร็จ (ถ้ามี) ไปพิมพ์ ลงนาม แล้วส่งพร้อมเอกสารตัวจริงให้นักวิทย์</p>':''}${sci&&missingRef?'<p class="small muted" style="margin:8px 0 0">Expense form ดาวน์โหลดได้เมื่อทุกรายการมีเลขอ้างอิงของมหาวิทยาลัยแล้ว</p>':''}</div>
+  <div class="card"><h2>รายการใบเสร็จ (เรียงตามแบบ Expense form)</h2><div class="tw"><table><thead><tr><th>#</th><th>ประเภท</th><th>วันที่</th><th>รายการ (บริษัท ร้านค้า)</th><th>เล่มที่/เลขที่</th><th>หมวด</th><th class="num">จำนวนเงิน</th><th>เลขอ้างอิง</th></tr></thead><tbody>${L.map((l,i)=>`<tr><td>${i+1}</td><td>${DOC_TYPES[l.docType]}</td><td>${thDate(l.date)}</td><td>${esc(l.vendor)}${l.docType==='cert'&&l.item?`<div class="small muted">${esc(l.item)} จำนวน ${esc(l.qty||'')}</div>`:''}${l.pay==='transfer'?' <span class="chip o">โอน · แนบสลิป</span>':''}</td><td>${esc(l.book)}</td><td>${esc(l.category)}</td><td class="num">${money(l.amount)}</td><td>${l.uniRef?esc(l.uniRef):'<span class="chip warn">รอนักวิทย์</span>'}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="6" class="right">รวม</td><td class="num">${money(claimTotal(c))}</td><td></td></tr></tfoot></table></div></div>
   <div class="grid g2"><div class="card"><h2>บัญชีรับเงิน</h2><p style="margin:0">${esc(c.bank.bank)}<br>ชื่อบัญชี ${esc(c.bank.name)}<br>เลขที่ ${esc(c.bank.no)}</p></div>
   <div class="card"><h2>ประวัติ</h2><ul class="hist">${c.history.map(h=>`<li><b>${thDateTime(h.at)}</b> · ${esc(uname(h.by))}<br>${esc(h.a)}</li>`).join('')}</ul></div></div>`;
   $$('[data-a]').forEach(b=>b.onclick=()=>claimStep(c,b.dataset.a));
@@ -643,6 +646,7 @@ PAGES.docs = el => {
   const p7 = ME.role==='student'&&g ? [['p7_'+g.branch,'แบบ พ.7 ('+BRANCHES[g.branch]+') — ฉบับเปล่า']] : Object.keys(BRANCHES).map(b=>['p7_'+b,'แบบ พ.7 '+BRANCHES[b]+' — ฉบับเปล่า']);
   el.innerHTML=`<div class="head-row"><div><h1>เอกสารดาวน์โหลด</h1><p class="sub">แบบฟอร์มสำหรับการเบิกและการทำโครงงาน</p></div>${ME.role==='admin'?`<button class="btn" id="add">${icon('plus')}เพิ่มเอกสาร</button>`:''}</div>
   <div class="items">${p7.map(([k,t])=>`<div class="item"><div><div class="t">${esc(t)}</div><div class="m">ใช้แนบการเบิกเงินสดย่อย (ในหน้าคำขอเบิก ระบบเติมยอดเงินให้อัตโนมัติ)</div></div><a class="btn g sm" href="${esc(S.forms[k]||'')}" download>${icon('dl')}ดาวน์โหลด</a></div>`).join('')}
+  <div class="item"><div><div class="t">ใบรับรองแทนใบเสร็จรับเงิน (แบบฟอร์มการเงิน) — ฉบับเปล่า</div><div class="m">ในหน้าคำขอเบิก ระบบเติมรายการ ยอดเงิน และชื่อผู้ยื่นให้อัตโนมัติ · ผู้ยื่นเบิกต้องลงนาม</div></div><a class="btn g sm" href="${esc(S.forms.cert||'forms/cert-receipt.pdf')}" download>${icon('dl')}ดาวน์โหลด</a></div>
   <div class="item"><div><div class="t">ตัวอย่างใบเสร็จรับเงินที่สมบูรณ์</div><div class="m">ต้องมีเลขประจำตัวผู้เสียภาษีของผู้ขาย และจำนวนเงินทั้งตัวเลขและตัวหนังสือ · ถ้าโอนเงิน แนบสลิปพิมพ์ A4</div></div><a class="btn g sm" href="forms/sample-receipt.pdf" target="_blank" rel="noopener">${icon('dl')}เปิดดู</a></div>
   ${DB.docs.map(d=>`<div class="item"><div><div class="t">${esc(d.name)}</div><div class="m">${esc(d.note||'')}</div></div><div class="row">${d.url?`<a class="btn g sm" href="${esc(d.url)}" download="${esc(d.fileName||d.name)}" target="_blank" rel="noopener">${icon('dl')}ดาวน์โหลด</a>`:'<span class="chip warn">ยังไม่มีไฟล์</span>'}${ME.role==='admin'?` <button class="btn sm g" data-ed="${d.id}">แก้ไข</button> <button class="btn sm d" data-del="${d.id}">ลบ</button>`:''}</div></div>`).join('')}</div>`;
   if(ME.role!=='admin') return;
