@@ -8,7 +8,7 @@ const FORMS = {
 };
 const TYPE_FORM = {'วัสดุสิ้นเปลือง':'consumable','สารเคมี':'chemical','วัสดุถาวร':'material','ครุภัณฑ์':'equipment'};
 const REQ_ST = {
-  submitted:{t:'ส่งคำขอแล้ว',c:'info'}, accepted:{t:'นักวิทย์รับงาน · กำลังจัดเตรียม',c:'warn'}, issued:{t:'จ่ายของ/ให้ยืมแล้ว',c:'o'},
+  submitted:{t:'ส่งคำขอแล้ว',c:'info'}, accepted:{t:'กำลังจัดเตรียม / นัดรับ',c:'warn'}, issued:{t:'รับของครบ · ใช้งาน',c:'o'},
   closed:{t:'ปิดงานแล้ว',c:'ok'}, rejected:{t:'ไม่อนุมัติ',c:'bad'}, cancelled:{t:'ยกเลิก',c:''}
 };
 const REQ_FLOW = ['submitted','accepted','issued','closed'];
@@ -36,18 +36,20 @@ PAGES.loans = (el, args) => {
   if(args[0]==='new') return requestNew(el, args[1]);
   if(args[0]==='r') return requestView(el, reqOf(args[1]));
   const r=myRole(); const gids=myGroups().map(g=>g.id);
-  let Q=(DB.requests||[]).filter(q=>gids.includes(q.groupId) || q.sciId===ME.id || r==='admin');
+  const extFor=q=>reqLines(q).some(l=>l.ext&&l.ext.sciId===ME.id); let Q=(DB.requests||[]).filter(q=>gids.includes(q.groupId) || q.sciId===ME.id || extFor(q) || r==='admin' || (isStaffRole(r)&&userBranches(ME).includes((group(q.groupId)||{}).branch)));
   const act=q=>['submitted','accepted','issued'].includes(q.status);
   const mine = r==='sci' ? Q.filter(q=>q.sciId===ME.id&&act(q)) : [];
+  const extReq = r==='sci' ? Q.filter(q=>reqLines(q).some(l=>l.ext&&l.ext.sciId===ME.id&&l.ext.status==='requested')) : [];
   const list=Q.filter(q=>reqTab==='all'||(reqTab==='active'?act(q):!act(q))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-  const canNew=r==='student'||r==='advisor';
+  const canNew=['student','advisor','sci','scistaff','staff'].includes(r);
   const card=q=>{const g=group(q.groupId)||{}, s=REQ_ST[q.status]||{t:q.status}, n=reqLines(q).length; return `<div class="item click" data-go="${q.id}"><div><div class="t">${esc(q.ref)} · ${esc(FORMS[q.form].short)}</div><div class="m">${esc(g.code||'')} · ${esc(uname(q.requestedBy))} → นักวิทย์ ${esc(uname(q.sciId))} · ${thDate(q.createdAt)} · ${n} รายการ${q.dateFrom?` · ใช้ ${thDate(q.dateFrom)}${q.dateTo?'–'+thDate(q.dateTo):''}`:''}</div></div><span class="chip ${s.c}">${s.t}</span></div>`;};
   // item-level list (filters kept from earlier version)
   let L = DB.loans.filter(l=>Q.some(q=>q.id===l.reqId));
   const outstanding = l=>['requested','issued'].includes(l.status);
   const fl = L.filter(l=>(loanFilter.st==='all'||(loanFilter.st==='out'?outstanding(l):!outstanding(l)))&&(loanFilter.type==='all'||loanItem(l).type===loanFilter.type)).sort((a,b)=>b.at.localeCompare(a.at));
   el.innerHTML=`<div class="head-row"><div><h1>${r==='student'?'ยืม-เบิกของ':'ใบเบิก / ยืม-คืน'}</h1><p class="sub">แบบฟอร์ม CSE-LAB-FM-13 · กรอกในระบบแล้วส่งให้นักวิทยาศาสตร์</p></div></div>
-  ${canNew?`<div class="grid g4" style="margin-bottom:16px">${Object.entries(FORMS).map(([k,f])=>`<a class="stat ${k==='chemical'?'o':k==='consumable'?'p':''}" href="#/loans/new/${k}" style="text-decoration:none;color:inherit"><div class="l">${icon('plus')} สร้างใบใหม่</div><div style="font-weight:700;color:var(--p900);font-size:17px">${esc(f.short)}</div></a>`).join('')}</div>`:''}
+  ${canNew?`<div class="grid g4" style="margin-bottom:16px">${Object.entries(FORMS).map(([k,f])=>`<a class="stat ${k==='chemical'?'o':k==='consumable'?'p':''}" href="#/loans/new/${k}" style="text-decoration:none;color:inherit"><div class="l">${icon('plus')} ${['student','advisor'].includes(r)?'สร้างใบใหม่':'บันทึกใบเบิกกระดาษ'}</div><div style="font-weight:700;color:var(--p900);font-size:17px">${esc(f.short)}</div></a>`).join('')}</div>`:''}
+  ${extReq.length?`<div class="card" style="border-color:var(--o300)"><h2>นักวิทย์ท่านอื่นขอเบิก/ยืมจากคลังของฉัน (${extReq.length})</h2><div class="items">${extReq.map(card).join('')}</div></div>`:''}
   ${mine.length?`<div class="card" style="border-color:var(--o300)"><h2>ใบเบิกที่ส่งถึงฉัน (${mine.length})</h2><div class="items">${mine.map(card).join('')}</div></div>`:''}
   <div class="tabs">${[['active','กำลังดำเนินการ'],['done','ปิดแล้ว'],['all','ทั้งหมด']].map(([k,t])=>`<button data-t="${k}" class="${reqTab===k?'on':''}">${t}</button>`).join('')}</div>
   ${list.length?`<div class="items">${list.map(card).join('')}</div>`:'<div class="empty">ยังไม่มีใบเบิก</div>'}
@@ -75,16 +77,19 @@ function reqHeaderHtml(q,g){
 /* ---------- create (form-like entry) ---------- */
 function requestNew(el, formKey){
   const f=FORMS[formKey]; if(!f){ location.hash='#/loans'; return; }
-  const gs=myGroups().filter(g=>g.sciId&&yearOpen(g.year));
+  const staffMode=['sci','scistaff','staff'].includes(myRole());
+  const gs=(staffMode?DB.groups.filter(x=>myRole()==='sci'?true:userBranches(ME).includes(x.branch)):myGroups()).filter(g=>g.sciId&&yearOpen(g.year));
   if(!gs.length){ el.innerHTML='<div class="empty">ยังไม่มีกลุ่มโครงงานที่เปิดรับข้อมูล (กลุ่มต้องผูกนักวิทยาศาสตร์แล้ว และปีการศึกษายังเปิดรับข้อมูล)</div>'; return; }
-  let g=gs[0]; let sciId=g.sciId; const today=new Date().toISOString().slice(0,10);
+  let g=(staffMode&&myRole()==='sci'&&gs.find(x=>x.sciId===ME.id))||gs[0]; let sciId=staffMode&&myRole()==='sci'?ME.id:g.sciId; let by=g.members[0]; const today=new Date().toISOString().slice(0,10);
   let rows=[{name:'',size:'',qty:1,unit:'',note:'',itemId:''}]; let room='', d1=today, d2='';
   const scis=()=>DB.users.filter(isSci);
   const draw=()=>{
     const its=DB.items.filter(x=>x.owner===sciId&&x.type===f.type);
     const q={form:formKey,ref:''};
     el.innerHTML=`<a href="#/loans" class="small">← กลับ</a>
-    ${gs.length>1?`<div class="f" style="max-width:420px;margin-top:8px"><label>กลุ่มโครงงาน</label><select id="grp">${gs.map(x=>`<option value="${x.id}" ${x.id===g.id?'selected':''}>${esc(x.code)} — ${esc(x.title)}</option>`).join('')}</select></div>`:''}
+    ${staffMode?'<div class="note o" style="margin-top:8px">บันทึกแทนจากใบเบิกกระดาษ — บันทึกแล้วจะข้ามไปขั้นตอน "กำลังจัดเตรียม" ทันที</div>':''}
+    ${staffMode?`<div class="f" style="max-width:420px"><label>ผู้เบิก (นักศึกษาในกลุ่ม)</label><select id="by">${g.members.map(id=>`<option value="${id}" ${id===by?'selected':''}>${esc(uname(id))}</option>`).join('')}</select></div>`:''}
+    ${gs.length>1||staffMode?`<div class="f" style="max-width:420px;margin-top:8px"><label>กลุ่มโครงงานที่เบิก</label><select id="grp">${gs.map(x=>`<option value="${x.id}" ${x.id===g.id?'selected':''}>${esc(x.code)} — ${esc(x.title)}</option>`).join('')}</select></div>`:''}
     ${reqHeaderHtml(q,g)}
     <div class="card"><div class="grid g3">
       <div class="f"><label>มีความประสงค์ขอใช้ห้องปฏิบัติการ</label><input type="text" id="room" value="${esc(room)}" placeholder="เช่น ห้องปฏิบัติการเภสัชเคมี"></div>
@@ -98,7 +103,8 @@ function requestNew(el, formKey){
     ${rows.map((r,i)=>`<tr><td>${i+1}</td><td style="min-width:200px"><input type="text" list="dl" data-r="name" data-i="${i}" value="${esc(r.name)}">${r.itemId?'<div class="small" style="color:var(--ok)">✓ จากคลัง</div>':r.name?'<div class="small muted">พิมพ์เอง</div>':''}</td>${formKey==='equipment'?'':`<td><input type="text" data-r="size" data-i="${i}" value="${esc(r.size)}" style="min-width:80px"></td>`}<td><input type="number" min="0" step="any" data-r="qty" data-i="${i}" value="${r.qty}" style="width:90px"></td><td><input type="text" data-r="unit" data-i="${i}" value="${esc(r.unit)}" style="width:80px"></td><td><input type="text" data-r="note" data-i="${i}" value="${esc(r.note)}"></td><td><button class="btn sm d" data-del="${i}">ลบ</button></td></tr>`).join('')}
     </tbody></table></div><button class="btn g" id="addr" style="margin-top:10px">${icon('plus')}เพิ่มแถว</button></div>
     <div class="row"><button class="btn" id="send">ส่งให้นักวิทยาศาสตร์</button><a class="btn g" href="#/loans">ยกเลิก</a></div>`;
-    const gsel=$('#grp'); if(gsel) gsel.onchange=()=>{ g=group(gsel.value); sciId=g.sciId; draw(); };
+    const gsel=$('#grp'); if(gsel) gsel.onchange=()=>{ g=group(gsel.value); if(!(staffMode&&myRole()==='sci')) sciId=g.sciId; by=g.members[0]; draw(); };
+    const bysel=$('#by'); if(bysel) bysel.onchange=()=>{ by=bysel.value; };
     $('#sci').onchange=e=>{ sciId=e.target.value; rows.forEach(r=>r.itemId=''); draw(); };
     $('#room').oninput=e=>room=e.target.value; $('#d1').oninput=e=>d1=e.target.value; $('#d2').oninput=e=>d2=e.target.value;
     $$('[data-r]').forEach(inp=>inp.onchange=()=>{ const r=rows[inp.dataset.i], k=inp.dataset.r; r[k]=k==='qty'?Number(inp.value)||0:inp.value.trim();
@@ -111,9 +117,16 @@ function requestNew(el, formKey){
       if(good.some(r=>!(r.qty>0))){ toast('ใส่จำนวน/ปริมาณให้ครบทุกรายการ'); return; }
       if(f.room&&!room.trim()){ toast('ระบุห้องปฏิบัติการที่ขอใช้'); $('#room').focus(); return; }
       const p=periodOf(); const key=`RQ-${g.branch}-${p.fy}`; const n=await Store.nextSeq(key);
-      const q={id:uid('rq'),ref:`${key}-${String(n).padStart(4,'0')}`,groupId:g.id,form:formKey,sciId,requestedBy:ME.id,room:room.trim(),dateFrom:d1,dateTo:d2,status:'submitted',createdAt:nowIso(),history:[{at:nowIso(),by:ME.id,a:'ส่งคำขอ ('+good.length+' รายการ)'}]};
+      const q={id:uid('rq'),ref:`${key}-${String(n).padStart(4,'0')}`,groupId:g.id,form:formKey,sciId,requestedBy:staffMode?by:ME.id,createdBy:ME.id,paper:staffMode||undefined,room:room.trim(),dateFrom:d1,dateTo:d2,status:staffMode?'accepted':'submitted',createdAt:nowIso(),history:[{at:nowIso(),by:ME.id,a:staffMode?'บันทึกแทนจากใบเบิกกระดาษ ('+good.length+' รายการ) — เริ่มจัดเตรียม':'ส่งคำขอ ('+good.length+' รายการ)'}]};
       await Store.put('requests',q);
-      for(const r of good){ await Store.put('loans',{id:uid('ln'),reqId:q.id,groupId:g.id,itemId:r.itemId||'',custom:r.itemId?undefined:{name:r.name,size:r.size,unit:r.unit,type:f.type},owner:sciId,qty:r.qty,unit:r.unit,lineNote:r.note,status:'requested',cost:0,requestedBy:ME.id,at:nowIso(),log:[{at:nowIso(),by:ME.id,a:'ส่งคำขอ'}]}); }
+      if(sciId!==ME.id) await sendMail([sciId],`[MSL-Project] ใบเบิกใหม่ ${q.ref} — ${f.short}`,`กลุ่ม ${g.code} · ${g.title}
+ผู้เบิก ${uname(q.requestedBy)} (${good.length} รายการ)${q.dateFrom?'\nใช้ระหว่าง '+thDate(q.dateFrom)+(q.dateTo?' – '+thDate(q.dateTo):''):''}${q.room?'\nห้อง '+q.room:''}
+
+รายการ:
+${good.map((r,i)=>`${i+1}. ${r.name} ${r.size||''} จำนวน ${r.qty} ${r.unit||''}${r.note?' ('+r.note+')':''}`).join('\n')}
+
+กรุณาเข้าระบบ MSL-Project เพื่อรับงาน`);
+      for(const r of good){ await Store.put('loans',{id:uid('ln'),reqId:q.id,groupId:g.id,itemId:r.itemId||'',custom:r.itemId?undefined:{name:r.name,size:r.size,unit:r.unit,type:f.type},owner:sciId,qty:r.qty,unit:r.unit,lineNote:r.note,status:'requested',cost:0,requestedBy:q.requestedBy,at:nowIso(),log:[{at:nowIso(),by:ME.id,a:'ส่งคำขอ'}]}); }
       toast('ส่งใบเบิกแล้ว — '+q.ref); location.hash='#/loans/r/'+q.id;
     };
   };
@@ -121,99 +134,128 @@ function requestNew(el, formKey){
 }
 
 /* ---------- view / process ---------- */
+const PREP = {pending:{t:'รอจัดเตรียม',c:'info'}, replace:{t:'ชำรุด · รอเปลี่ยน',c:'bad'}, external:{t:'ขอจากนักวิทย์ท่านอื่น',c:'warn'}, ready:{t:'จัดเตรียมเสร็จ · รอนัดรับ',c:'o'}, scheduled:{t:'นัดรับแล้ว · รอตรวจรับ',c:'o'}, done:{t:'รับแล้ว พร้อมใช้',c:'ok'}};
+const prepOf = l => l.prep || (l.status==='requested' ? (l.prepared?'ready':'pending') : (['rejected'].includes(l.status)?'rejected':'done'));
+function reqUsers(q){ const g=group(q.groupId); const rq=user(q.requestedBy); return rolesOf(rq).includes('student')||rq.role==='advisor' ? [q.requestedBy] : (g?g.members:[]); }
 function requestView(el, q){
   if(!q){ el.innerHTML='<div class="empty">ไม่พบใบเบิก</div>'; return; }
   const g=group(q.groupId), f=FORMS[q.form], r=myRole(), L=reqLines(q), s=REQ_ST[q.status]||{t:q.status};
   const isSciHere = q.sciId===ME.id || r==='admin';
+  const isStaffHere = (g.staffIds||[]).includes(ME.id) || (isStaffRole(r) && userBranches(ME).includes(g.branch));
+  const canPrep = (isSciHere || isStaffHere) && q.status==='accepted';
   const canReturn = isSciHere || g.sciId===ME.id || (g.staffIds||[]).includes(ME.id);
-  const isOwnerSide = g.members.includes(ME.id) || g.advisorId===ME.id;
-  const editPrep = isSciHere && q.status==='accepted';
+  const isUser = g.members.includes(ME.id) || g.advisorId===ME.id || q.requestedBy===ME.id;
+  const extMine = L.filter(l=>l.ext&&l.ext.sciId===ME.id);
   const idx=REQ_FLOW.indexOf(q.status);
   const unitOf=l=>l.unit||loanItem(l).unit||'';
-  const col = (l,k)=>{ const it=loanItem(l);
-    if(k==='name') return `${esc(it.name)}${it.custom?' <span class="chip warn">พิมพ์เอง</span>':''}`;
-    if(k==='size') return esc(it.size||'');
-    if(k==='qty') return `${l.qty} ${esc(unitOf(l))}`;
-    if(k==='note') return esc(l.lineNote||'');
-    return ''; };
   const priceOf=l=> l.price!=null ? l.price : (loanItem(l).price||0);
-  const unitMatch=l=>{ const iu=(loanItem(l).unit||'').trim(), lu=(l.unit||'').trim(); return !lu||!iu||iu===lu; };
-  const defAmt=l=> l.costDraft!=null ? String(Number(l.costDraft).toFixed(2)) : (unitMatch(l)&&priceOf(l) ? (priceOf(l)*l.qty).toFixed(2) : '');
-  let head, body;
-  if(q.form==='chemical'){
-    head=`<th>#</th><th>ชื่อสารเคมี / ชุดทดสอบ</th><th>สูตรเคมี</th><th>ปริมาณที่ต้องการเบิก</th><th>ก่อน</th><th>หลัง</th><th class="num">ราคา/หน่วย</th><th class="num">จำนวนเงิน</th><th>หมายเหตุ</th>${editPrep?'<th>จัดเตรียมแล้ว</th>':''}`;
-    body=L.map((l,i)=>`<tr><td>${i+1}</td><td>${col(l,'name')}</td><td>${editPrep?`<input data-p="formula" data-l="${l.id}" value="${esc(l.formula??loanItem(l).formula??'')}" style="width:90px">`:esc(l.formula||'')}</td><td>${col(l,'qty')}</td>
-      <td>${editPrep?`<input data-p="before" data-l="${l.id}" value="${esc(l.before||'')}" style="width:70px">`:esc(l.before||'')}</td><td>${(editPrep||(isSciHere&&q.status==='issued'))?`<input data-p="after" data-l="${l.id}" value="${esc(l.after||'')}" style="width:70px">`:esc(l.after||'')}</td>
-      <td class="num">${editPrep?`<input type="number" step="0.01" data-p="price" data-l="${l.id}" value="${priceOf(l)}" style="width:90px">`:(l.price!=null||loanItem(l).price?money(priceOf(l)):'')}</td><td class="num">${editPrep?`<input type="number" step="0.01" data-p="cost" data-l="${l.id}" value="${defAmt(l)}" placeholder="กรอก" style="width:100px">${unitMatch(l)?'':`<div class="small" style="color:var(--warn)">หน่วยไม่ตรงคลัง (${esc(loanItem(l).unit)}) กรอกเงินเอง</div>`}`:(l.status!=='requested'?money(l.cost):'')}</td><td>${col(l,'note')}</td>${editPrep?`<td><input type="checkbox" data-prep="${l.id}" ${l.prepared?'checked':''} style="width:22px;height:22px"></td>`:''}</tr>`).join('');
-  } else if(q.form==='consumable'){
-    head=`<th>#</th><th>รายการ</th><th>ขนาด</th><th class="num">เบิก</th><th class="num">คืน</th><th class="num">ราคา/หน่วย</th><th class="num">จำนวนเงิน</th><th>หมายเหตุ</th>${editPrep?'<th>จัดเตรียมแล้ว</th>':''}`;
-    body=L.map((l,i)=>`<tr><td>${i+1}</td><td>${col(l,'name')}</td><td>${col(l,'size')}</td><td class="num">${col(l,'qty')}</td><td class="num">${(canReturn&&q.status==='issued'&&l.status==='dispensed')?`<input type="number" min="0" max="${l.qty}" step="any" data-ret="${l.id}" value="${l.returnedQty||0}" style="width:70px">`:(l.returnedQty?l.returnedQty:'')}</td>
-      <td class="num">${editPrep?`<input type="number" step="0.01" data-p="price" data-l="${l.id}" value="${priceOf(l)}" style="width:90px">`:(priceOf(l)?money(priceOf(l)):'')}</td><td class="num">${editPrep?`<input type="number" step="0.01" data-p="cost" data-l="${l.id}" value="${defAmt(l)}" placeholder="กรอก" style="width:100px">${unitMatch(l)?'':`<div class="small" style="color:var(--warn)">หน่วยไม่ตรงคลัง (${esc(loanItem(l).unit)}) กรอกเงินเอง</div>`}`:(l.status!=='requested'?money(l.cost):(priceOf(l)?money(priceOf(l)*l.qty):''))}</td><td>${col(l,'note')}</td>${editPrep?`<td><input type="checkbox" data-prep="${l.id}" ${l.prepared?'checked':''} style="width:22px;height:22px"></td>`:''}</tr>`).join('');
-  } else if(q.form==='equipment'){
-    head=`<th>#</th><th>รายการ</th><th class="num">จำนวน</th><th>Barcode</th><th>สภาวะการใช้งาน</th><th>หมายเหตุ</th><th>สถานะ</th>${editPrep?'<th>จัดเตรียมแล้ว</th>':''}`;
-    body=L.map((l,i)=>`<tr><td>${i+1}</td><td>${col(l,'name')}</td><td class="num">${col(l,'qty')}</td><td>${editPrep?`<input data-p="barcode" data-l="${l.id}" value="${esc(l.barcode??loanItem(l).barcode??'')}" style="width:120px">`:esc(l.barcode||'')}</td><td>${editPrep?`<input data-p="condition" data-l="${l.id}" value="${esc(l.condition||'ใช้งานได้ปกติ')}" style="width:140px">`:esc(l.condition||'')}</td><td>${col(l,'note')}</td><td>${lineStatus(l,canReturn)}</td>${editPrep?`<td><input type="checkbox" data-prep="${l.id}" ${l.prepared?'checked':''} style="width:22px;height:22px"></td>`:''}</tr>`).join('');
-  } else {
-    head=`<th>#</th><th>รายการ</th><th>ขนาด</th><th class="num">ยืม</th><th class="num">คืน</th><th class="num">ชำรุด/สูญหาย</th><th>หมายเหตุ</th><th>สถานะ</th>${editPrep?'<th>จัดเตรียมแล้ว</th>':''}`;
-    body=L.map((l,i)=>`<tr><td>${i+1}</td><td>${col(l,'name')}</td><td>${col(l,'size')}</td><td class="num">${col(l,'qty')}</td><td class="num">${['returned','boughtback'].includes(l.status)?l.qty:''}</td><td class="num">${['damaged','lost'].includes(l.status)?l.qty:''}</td><td>${col(l,'note')}</td><td>${lineStatus(l,canReturn)}</td>${editPrep?`<td><input type="checkbox" data-prep="${l.id}" ${l.prepared?'checked':''} style="width:22px;height:22px"></td>`:''}</tr>`).join('');
-  }
-  const total=sum(L,l=>l.status==='requested'?(isChargeForm(q.form)?Number(defAmt(l)||0):0):l.cost);
-  const allPrep=L.length&&L.every(l=>l.prepared);
+  const unitMatch=l=>{ const iu=(loanItem(l).unit||'').trim(), lu=(l.unit||'').trim(); return !lu||!iu||iu===lu||(l.ext&&l.ext.price!=null); };
+  const defAmt=l=> l.costDraft!=null ? Number(l.costDraft).toFixed(2) : (unitMatch(l)&&priceOf(l) ? (priceOf(l)*l.qty).toFixed(2) : '');
+  const inp=(k,l,w,ph='')=>`<input data-p="${k}" data-l="${l.id}" value="${esc(l[k]??'')}" placeholder="${ph}" style="width:${w}px">`;
+  const rows=L.map((l,i)=>{ const it=loanItem(l), p=prepOf(l), ps=PREP[p]||{t:p,c:''}; const open=canPrep&&!['done','scheduled','rejected'].includes(p);
+    let extra='';
+    if(q.form==='chemical') extra=`<td>${open?inp('formula',l,86,'สูตร'):esc(l.formula||it.formula||'')}</td><td>${open?inp('before',l,64,'ก่อน'):esc(l.before||'')}</td><td>${(isSciHere&&q.status==='issued')?inp('after',l,64,'หลัง'):esc(l.after||'')}</td>`;
+    if(q.form==='equipment') extra=`<td>${open?inp('barcode',l,110,'Barcode'):esc(l.barcode||it.barcode||'')}</td><td>${open?`<input data-p="condition" data-l="${l.id}" value="${esc(l.condition||'ใช้งานได้ปกติ')}" style="width:120px">`:esc(l.condition||'')}</td>`;
+    if(isChargeForm(q.form)) extra+=`<td class="num">${open?`<input type="number" step="0.01" data-p="price" data-l="${l.id}" value="${priceOf(l)||''}" style="width:84px">`:(priceOf(l)?money(priceOf(l)):'')}</td><td class="num">${open?`<input type="number" step="0.01" data-p="cost" data-l="${l.id}" value="${defAmt(l)}" placeholder="กรอก" style="width:94px">${unitMatch(l)?'':`<div class="small" style="color:var(--warn)">หน่วยไม่ตรงคลัง</div>`}`:(p==='done'?money(l.cost):(defAmt(l)?money(defAmt(l)):''))}</td>`;
+    if(q.form==='consumable') extra+=`<td class="num">${(canReturn&&q.status==='issued'&&l.status==='dispensed')?`<input type="number" min="0" max="${l.qty}" step="any" data-ret="${l.id}" value="${l.returnedQty||0}" style="width:64px">`:(l.returnedQty||'')}</td>`;
+    // actions
+    let act='';
+    if(canPrep){
+      if(p==='pending'||p==='replace') act=`<button class="btn sm" data-la="ready" data-l="${l.id}">✓ จัดเตรียมเสร็จ</button>${isSciHere?` <button class="btn sm g" data-la="ext" data-l="${l.id}">ขอจากนักวิทย์ท่านอื่น</button>`:''}`;
+      else if(p==='external'){ const e=l.ext; act=`<div class="small">ส่งถึง <b>${esc(uname(e.sciId))}</b>: ${e.status==='requested'?'รอพิจารณา':e.status==='approved'?`อนุมัติ ${e.qty} ${esc(unitOf(l))}${e.price!=null?' · '+money(e.price)+'/หน่วย':''}`:e.status==='denied'?'<span style="color:var(--bad)">ไม่อนุมัติ</span>'+(e.note?' — '+esc(e.note):''):''}</div>`+
+        (e.status==='approved'&&isSciHere?`<button class="btn sm" data-la="exthand" data-l="${l.id}">รับของจากปลายทางแล้ว</button>`:'')+(e.status==='denied'&&isSciHere?`<button class="btn sm g" data-la="ext" data-l="${l.id}">ขอจากท่านอื่น</button> <button class="btn sm g" data-la="self" data-l="${l.id}">จัดเตรียมเอง</button>`:''); }
+      else if(p==='ready') act=`<label class="check" style="margin:0"><input type="checkbox" data-sel="${l.id}" checked> เลือกนัดรับ</label> <button class="btn sm g" data-la="unready" data-l="${l.id}">ยกเลิก</button>`;
+    }
+    if(p==='scheduled'){ act=`<div class="small">นัดรับ <b>${thDateTime(l.pickupAt)}</b>${l.pickupPlace?' · '+esc(l.pickupPlace):''}</div>`+((isUser||isSciHere||isStaffHere)?`<div class="row" style="gap:4px;margin-top:4px"><button class="btn sm" data-la="ok" data-l="${l.id}">รับแล้ว พร้อมใช้</button><button class="btn sm d" data-la="bad" data-l="${l.id}">ชำรุด ขอเปลี่ยน</button></div>`:''); }
+    if(p==='done'&&isBorrowForm(q.form)) act=lineStatus(l,canReturn);
+    if(l.replaceNote&&(p==='replace'||p==='pending')) act=`<div class="small" style="color:var(--bad)">ชำรุด: ${esc(l.replaceNote)}</div>`+act;
+    return `<tr><td>${i+1}</td><td>${esc(it.name)}${it.custom?' <span class="chip warn">พิมพ์เอง</span>':''}${l.lineNote?`<div class="small muted">${esc(l.lineNote)}</div>`:''}</td>${q.form==='equipment'?'':`<td>${esc(it.size||'')}</td>`}<td class="num">${l.qty} ${esc(unitOf(l))}</td>${extra}<td><span class="chip ${ps.c}">${ps.t}</span></td><td>${act}</td></tr>`; }).join('');
+  const head=`<th>#</th><th>${q.form==='chemical'?'ชื่อสารเคมี / ชุดทดสอบ':'รายการ'}</th>${q.form==='equipment'?'':'<th>ขนาด</th>'}<th class="num">${isBorrowForm(q.form)?'ยืม':q.form==='chemical'?'ปริมาณ':'เบิก'}</th>${q.form==='chemical'?'<th>สูตรเคมี</th><th>ก่อน</th><th>หลัง</th>':''}${q.form==='equipment'?'<th>Barcode</th><th>สภาวะการใช้งาน</th>':''}${isChargeForm(q.form)?'<th class="num">ราคา/หน่วย</th><th class="num">จำนวนเงิน</th>':''}${q.form==='consumable'?'<th class="num">คืน</th>':''}<th>สถานะ</th><th></th>`;
+  const nReady=L.filter(l=>prepOf(l)==='ready').length;
   let acts='';
   if(isSciHere&&q.status==='submitted') acts=`<button class="btn" data-q="accept">รับงาน</button><button class="btn g" data-q="forward">ส่งต่อให้นักวิทย์ท่านอื่น</button><button class="btn d" data-q="reject">ไม่อนุมัติ</button>`;
-  if(editPrep) acts=`<button class="btn g" data-q="save">บันทึกการจัดเตรียม</button><button class="btn o" data-q="issue" ${allPrep?'':'disabled title="ติ๊กจัดเตรียมให้ครบทุกรายการก่อน"'}>${isBorrowForm(q.form)?'ให้ยืม (ส่งมอบของ)':'จ่ายของ'}</button><button class="btn g" data-q="forward">ส่งต่อ</button>`;
+  if(canPrep) acts=`<button class="btn g" data-q="save">บันทึกข้อมูลรายการ</button><button class="btn o" data-q="schedule" ${nReady?'':'disabled title="ยังไม่มีรายการที่จัดเตรียมเสร็จ"'}>นัดรับรายการที่เลือก (${nReady})</button>${isSciHere?'<button class="btn g" data-q="forward">ส่งต่อ</button>':''}`;
   if(canReturn&&q.status==='issued'){ acts=(q.form==='consumable'?`<button class="btn g" data-q="saveret">บันทึกจำนวนคืน</button>`:'')+(q.form==='chemical'&&isSciHere?`<button class="btn g" data-q="saveafter">บันทึกปริมาณหลังใช้</button>`:'')+`<button class="btn" data-q="close" ${L.some(l=>l.status==='issued')?'disabled title="ยังมีของที่ยังไม่คืน"':''}>ปิดงาน</button>`; }
-  if((isOwnerSide||ME.id===q.requestedBy)&&q.status==='submitted') acts+=`<button class="btn d" data-q="cancel">ยกเลิกคำขอ</button>`;
+  if((isUser)&&q.status==='submitted') acts+=`<button class="btn d" data-q="cancel">ยกเลิกคำขอ</button>`;
+  const total=sum(L,l=>prepOf(l)==='done'?l.cost:Number(defAmt(l)||0));
   el.innerHTML=`<a href="#/loans" class="small">← ใบเบิก / ยืม-คืน</a>
-  <div class="head-row" style="margin-top:6px"><div class="row"><span class="chip ${s.c}" style="font-size:15px">${s.t}</span><span class="muted small">ส่งโดย ${esc(uname(q.requestedBy))} · ${thDateTime(q.createdAt)}</span></div><button class="btn g" id="pdf">${icon('dl')}ดาวน์โหลดใบเบิก (PDF)</button></div>
-  ${!['rejected','cancelled'].includes(q.status)?`<div class="steps">${REQ_FLOW.map((k,i)=>`<div class="${i<idx?'done':i===idx?'cur':''}">${['ส่งคำขอ','นักวิทย์รับงาน/จัดเตรียม',isBorrowForm(q.form)?'ให้ยืมแล้ว':'จ่ายของแล้ว','ปิดงาน'][i]}</div>`).join('')}</div>`:''}
+  <div class="head-row" style="margin-top:6px"><div class="row"><span class="chip ${s.c}" style="font-size:15px">${s.t}</span><span class="muted small">ส่งโดย ${esc(uname(q.requestedBy))}${q.paper?' (บันทึกแทนจากใบเบิกกระดาษ)':''} · ${thDateTime(q.createdAt)}</span></div><button class="btn g" id="pdf">${icon('dl')}ดาวน์โหลดใบเบิก (PDF)</button></div>
+  ${!['rejected','cancelled'].includes(q.status)?`<div class="steps">${REQ_FLOW.map((k,i)=>`<div class="${i<idx?'done':i===idx?'cur':''}">${['ส่งคำขอ','จัดเตรียม · นัดรับ · ตรวจรับ',isBorrowForm(q.form)?'รับครบ · ใช้งาน':'รับของครบ','ปิดงาน'][i]}</div>`).join('')}</div>`:''}
   ${q.note?`<div class="note o"><b>หมายเหตุ:</b> ${esc(q.note)}</div>`:''}
+  ${extMine.some(l=>l.ext.status==='requested')?`<div class="card" style="border-color:var(--o300)"><h2>คำขอเบิก/ยืมจาก ${esc(uname(q.sciId))} ถึงคุณ</h2><div class="items">${extMine.filter(l=>l.ext.status==='requested').map(l=>`<div class="item"><div><div class="t">${esc(loanItem(l).name)} ${esc(loanItem(l).size||'')}</div><div class="m">จำนวน ${l.ext.qty} ${esc(unitOf(l))}${l.ext.note?' · '+esc(l.ext.note):''}</div></div><button class="btn sm o" data-la="extreview" data-l="${l.id}">พิจารณา</button></div>`).join('')}</div></div>`:''}
   ${reqHeaderHtml(q,g)}
   <div class="card"><div class="grid g3"><div><b>ห้องปฏิบัติการ</b><br>${esc(q.room||'-')}</div><div><b>ระหว่างวันที่</b><br>${q.dateFrom?thDate(q.dateFrom):'-'}${q.dateTo?' – '+thDate(q.dateTo):''}</div><div><b>นักวิทยาศาสตร์/วิศวกร</b><br>${esc(uname(q.sciId))}</div></div></div>
-  <div class="card"><h2>${q.form==='equipment'?'รายการครุภัณฑ์':'รายการ'}${editPrep?' — Checklist การจัดเตรียม':''}</h2>
-  ${editPrep?`<p class="small muted" style="margin-top:-6px">ติ๊ก "จัดเตรียมแล้ว" ทีละรายการ${isChargeForm(q.form)?' · ราคา/หน่วยดึงจากคลัง แก้ได้ · จำนวนเงินจะหักงบกลุ่มเมื่อกด "จ่ายของ"':''}${L.some(l=>loanItem(l).custom)?' · รายการที่พิมพ์เองจะถูกเพิ่มเข้าคลังของคุณให้อัตโนมัติ (เลือกไม่เพิ่มได้ด้านล่าง)':''}</p>`:''}
-  <div class="tw"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${isChargeForm(q.form)?`<tfoot><tr><td colspan="${q.form==='chemical'?7:6}" class="right">รวม</td><td class="num" id="rqtot">${money(total)}</td><td colspan="${editPrep?2:1}"></td></tr></tfoot>`:''}</table></div>
-  ${editPrep&&L.some(l=>loanItem(l).custom)?`<label class="check" style="margin-top:10px"><input type="checkbox" id="addstore" checked> เพิ่มรายการที่พิมพ์เองเข้าคลังของฉัน</label>`:''}
+  <div class="card"><h2>${q.form==='equipment'?'รายการครุภัณฑ์':'รายการ'}</h2>
+  ${canPrep?`<p class="small muted" style="margin-top:-6px">จัดเตรียมทีละรายการ — รายการที่เสร็จแล้วนัดรับก่อนได้ รายการที่ยังไม่พร้อมจะค้างไว้จนกว่าจะเสร็จ${isChargeForm(q.form)?' · ใส่ราคา/จำนวนเงินก่อนนัดรับ (หักงบเมื่อผู้ใช้ตรวจรับว่าพร้อมใช้)':''}</p>`:''}
+  ${L.some(l=>prepOf(l)==='scheduled')&&isUser?'<div class="note o">มีรายการนัดรับ — เมื่อรับของแล้ว ตรวจสภาพทีละรายการ กด "รับแล้ว พร้อมใช้" หรือ "ชำรุด ขอเปลี่ยน"</div>':''}
+  <div class="tw"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${isChargeForm(q.form)?`<tfoot><tr><td colspan="${q.form==='chemical'?8:5}" class="right">รวม</td><td class="num">${money(total)}</td><td colspan="${q.form==='consumable'?3:2}"></td></tr></tfoot>`:''}</table></div>
+  ${canPrep&&L.some(l=>loanItem(l).custom)?`<label class="check" style="margin-top:10px"><input type="checkbox" id="addstore" ${q.addStore===false?'':'checked'}> เพิ่มรายการที่พิมพ์เองเข้าคลังของฉันเมื่อจัดเตรียมเสร็จ</label>`:''}
   ${q.form==='chemical'?'<p class="small muted" style="margin:8px 0 0">หมายเหตุ: รายการสารเคมี ให้ระบุปริมาณตามที่ใช้จริง และหน่วยของปริมาณ ถ้าเป็นของเหลวให้ระบุเป็น ml หรือ L ถ้าเป็นของแข็งระบุเป็น mg หรือ g หรือ kg</p>':''}
   ${q.form==='equipment'?'<div class="note" style="margin-top:10px"><b>ข้อตกลง</b> 1. นักศึกษาต้องผ่านการอบรมการใช้เครื่องมือจากเจ้าหน้าที่ห้องปฏิบัติการจนกว่าจะมีความชำนาญ จึงสามารถใช้เครื่องมือด้วยตนเองได้ 2. ลงบันทึกการใช้งานเครื่องมือในสมุดประจำเครื่องทุกครั้งที่มีการใช้งาน 3. หากพบว่าเครื่องมือมีความผิดปกติ ให้หยุดการใช้งานและแจ้งเจ้าหน้าที่ทันที</div>':''}
   </div>
   ${acts?`<div class="row" style="margin-bottom:16px">${acts}</div>`:''}
   <div class="card"><h2>ประวัติ</h2><ul class="hist">${(q.history||[]).map(h=>`<li><b>${thDateTime(h.at)}</b> · ${esc(uname(h.by))}<br>${esc(h.a)}</li>`).join('')}</ul></div>`;
   $('#pdf').onclick=async e=>{ const b=e.currentTarget; b.disabled=true; const t=b.innerHTML; b.textContent='กำลังสร้าง PDF…'; try{ await PDFGEN.request(q); }catch(err){ console.error(err); toast('สร้าง PDF ไม่สำเร็จ: '+err.message); } b.disabled=false; b.innerHTML=t; };
-  // live edits in checklist
-  const collect=()=>{ $$('[data-p]').forEach(inp=>{ const l=L.find(x=>x.id===inp.dataset.l); const k=inp.dataset.p; if(k==='price'){ l.price=Number(inp.value)||0; } else if(k==='cost'){ l.costDraft=inp.value===''?null:(Number(inp.value)||0); } else l[k]=inp.value.trim(); });
-    $$('[data-prep]').forEach(c=>{ L.find(x=>x.id===c.dataset.prep).prepared=c.checked; }); };
-  $$('[data-p="price"]').forEach(inp=>inp.oninput=()=>{ const l=L.find(x=>x.id===inp.dataset.l); const c=$(`[data-p="cost"][data-l="${l.id}"]`); if(c&&unitMatch(l)) c.value=((Number(inp.value)||0)*l.qty).toFixed(2); });
-  const retot=()=>{ const t=$('#rqtot'); if(t&&editPrep) t.textContent=money(sum($$('[data-p="cost"]'),i=>Number(i.value)||0)); };
-  $$('[data-p="cost"]').forEach(i=>i.addEventListener('input',retot)); $$('[data-p="price"]').forEach(i=>i.addEventListener('input',retot)); retot();
-  $$('[data-prep]').forEach(c=>c.onchange=()=>{ collect(); const ok=L.every(l=>l.prepared); const b=$('[data-q="issue"]'); if(b){ b.disabled=!ok; b.title=ok?'':'ติ๊กจัดเตรียมให้ครบทุกรายการก่อน'; } });
+  const collect=()=>{ $$('[data-p]').forEach(inp=>{ const l=L.find(x=>x.id===inp.dataset.l); const k=inp.dataset.p; if(k==='price'){ l.price=inp.value===''?null:Number(inp.value)||0; } else if(k==='cost'){ l.costDraft=inp.value===''?null:(Number(inp.value)||0); } else l[k]=inp.value.trim(); }); const a=$('#addstore'); if(a) q.addStore=a.checked; };
+  $$('[data-p="price"]').forEach(i=>i.oninput=()=>{ const l=L.find(x=>x.id===i.dataset.l); const c=$(`[data-p="cost"][data-l="${l.id}"]`); if(c&&unitMatch(l)) c.value=((Number(i.value)||0)*l.qty).toFixed(2); });
   $$('[data-lact]').forEach(b=>b.onclick=()=>loanAction(b.dataset.lid,b.dataset.lact));
   const H=(t)=>{ q.history=q.history||[]; q.history.push({at:nowIso(),by:ME.id,a:t}); };
-  $$('[data-q]').forEach(b=>b.onclick=async()=>{ const a=b.dataset.q;
+  const saveAll=async(msg)=>{ for(const l of L) await Store.put('loans',l); await Store.put('requests',q); toast(msg||'บันทึกแล้ว'); rerender(); };
+  const finishIfAllDone=async()=>{ const live=L.filter(l=>prepOf(l)!=='rejected'); if(live.length&&live.every(l=>prepOf(l)==='done')&&q.status==='accepted'){ q.status='issued'; q.issuedAt=nowIso(); H('ตรวจรับครบทุกรายการ — การเบิกเสร็จสมบูรณ์'); await sendMail([q.sciId],`[MSL-Project] ${q.ref} ผู้ใช้ตรวจรับครบแล้ว`,`ใบเบิก ${q.ref} (${f.short}) กลุ่ม ${g.code}\nผู้ใช้ตรวจรับครบทุกรายการ พร้อมใช้งาน`); } };
+  const addToStore=async l=>{ if(!loanItem(l).custom||q.addStore===false) return; const x={id:uid('it'),owner:q.sciId,name:l.custom.name,size:l.custom.size||'',unit:l.unit||l.custom.unit||'',type:f.type,price:l.price||0,formula:l.formula||undefined,barcode:l.barcode||undefined}; await Store.put('items',x); l.itemId=x.id; };
+  $$('[data-la]').forEach(b=>b.onclick=async()=>{ collect(); const l=L.find(x=>x.id===b.dataset.l); const a=b.dataset.la; const it=loanItem(l);
+    if(a==='ready'){ if(isChargeForm(q.form)&&(l.costDraft==null&&!defAmt(l))){ toast('ใส่ราคา/จำนวนเงินของรายการนี้ก่อน'); return; } if(l.costDraft==null&&defAmt(l)) l.costDraft=Number(defAmt(l)); await addToStore(l); l.prep='ready'; l.prepared=true; H(`จัดเตรียมเสร็จ: ${it.name}${l.replaceNote?' (เปลี่ยนของใหม่)':''}`); l.replaceNote=l.prep==='ready'?l.replaceNote:''; }
+    else if(a==='unready'){ l.prep='pending'; l.prepared=false; }
+    else if(a==='self'){ l.ext=null; l.prep='pending'; H(`จัดเตรียมเอง: ${it.name}`); }
+    else if(a==='ext'){ const others=DB.users.filter(u=>isSci(u)&&u.id!==q.sciId);
+      const m=modal('ขอเบิก/ยืมจากนักวิทย์ท่านอื่น',`<p style="margin-top:0"><b>${esc(it.name)}</b> ${esc(it.size||'')} × ${l.qty} ${esc(unitOf(l))}</p><div class="f"><label>ปลายทาง</label><select id="to">${others.map(u=>`<option value="${u.id}">${esc(u.name)}${unitLabel(u)?' — '+esc(unitLabel(u)):''}</option>`).join('')}</select></div><div class="grid g2"><div class="f"><label>จำนวนที่ขอ</label><input id="eq" type="number" step="any" value="${l.qty}"></div><div class="f"><label>หมายเหตุถึงปลายทาง</label><input id="en" type="text"></div></div>`,{foot:`<button class="btn" data-ok>ส่งคำขอ</button>`});
+      $('[data-ok]',m.el).onclick=async()=>{ const to=$('#to',m.el).value; l.ext={sciId:to,status:'requested',qty:Number($('#eq',m.el).value)||l.qty,note:$('#en',m.el).value.trim(),at:nowIso()}; l.prep='external'; H(`ขอ ${it.name} จาก ${uname(to)}`);
+        await sendMail([to],`[MSL-Project] ${uname(q.sciId)} ขอเบิก/ยืม "${it.name}" จากคลังของคุณ`,`ใบเบิก ${q.ref} (${f.short}) กลุ่ม ${g.code}\nรายการ: ${it.name} ${it.size||''} จำนวน ${l.ext.qty} ${unitOf(l)}\n${l.ext.note?'หมายเหตุ: '+l.ext.note+'\n':''}กรุณาเข้าระบบ MSL-Project เพื่อพิจารณา`);
+        m.close(); await saveAll('ส่งคำขอไปยังปลายทางแล้ว'); };
+      return; }
+    else if(a==='extreview'){ const mine=DB.items.filter(x=>x.owner===ME.id&&x.type===f.type);
+      const m=modal('พิจารณาคำขอจาก '+uname(q.sciId),`<p style="margin-top:0"><b>${esc(it.name)}</b> ${esc(it.size||'')} · ขอ ${l.ext.qty} ${esc(unitOf(l))}${l.ext.note?'<br><span class="small muted">'+esc(l.ext.note)+'</span>':''}</p>
+        <div class="grid g2"><div class="f"><label>จำนวนที่ให้ได้ (แก้ได้)</label><input id="aq" type="number" step="any" value="${l.ext.qty}"></div>
+        <div class="f"><label>ดึงจากรายการในคลังของฉัน (ถ้ามี)</label><select id="ai"><option value="">— ไม่ดึง ใส่ราคาเอง —</option>${mine.map(x=>`<option value="${x.id}" data-pr="${x.price}">${esc(x.name)} ${esc(x.size||'')} · ${money(x.price)}/${esc(x.unit)}</option>`).join('')}</select></div>
+        <div class="f"><label>ราคาต่อหน่วย (บาท)</label><input id="ap" type="number" step="0.01" value="${it.price||''}"></div><div class="f"><label>หมายเหตุ / นัดส่งของระหว่างนักวิทย์</label><input id="an" type="text" placeholder="เช่น มารับที่ห้อง ... วันที่ ..."></div></div>`,
+        {foot:`<button class="btn d" data-no>ไม่อนุมัติ</button><button class="btn" data-ok>อนุมัติให้เบิก/ยืม</button>`});
+      $('#ai',m.el).onchange=e=>{ const o=e.target.selectedOptions[0]; if(o&&o.dataset.pr) $('#ap',m.el).value=o.dataset.pr; };
+      $('[data-no]',m.el).onclick=async()=>{ const why=$('#an',m.el).value.trim(); l.ext.status='denied'; l.ext.note=why; H(`${uname(ME.id)} ไม่อนุมัติ ${it.name}${why?' — '+why:''}`); await sendMail([q.sciId],`[MSL-Project] ${uname(ME.id)} ไม่อนุมัติคำขอ "${it.name}"`,`ใบเบิก ${q.ref}\n${why?'เหตุผล: '+why:''}`); m.close(); await saveAll(); };
+      $('[data-ok]',m.el).onclick=async()=>{ const qn=Number($('#aq',m.el).value)||0; if(!(qn>0)){ toast('ใส่จำนวน'); return; } const sel=$('#ai',m.el).value; l.ext.status='approved'; l.ext.qty=qn; l.qty=qn; l.ext.price=$('#ap',m.el).value===''?null:Number($('#ap',m.el).value)||0; l.ext.itemId=sel||null; l.ext.note=$('#an',m.el).value.trim();
+        if(sel){ l.itemId=sel; delete l.custom; } if(l.ext.price!=null){ l.price=l.ext.price; l.costDraft=l.ext.price*qn; }
+        H(`${uname(ME.id)} อนุมัติ ${it.name} ${qn} ${unitOf(l)}${l.ext.price!=null?' @'+money(l.ext.price):''}${l.ext.note?' — '+l.ext.note:''}`);
+        await sendMail([q.sciId],`[MSL-Project] ${uname(ME.id)} อนุมัติคำขอ "${it.name}"`,`ใบเบิก ${q.ref}\nอนุมัติ ${qn} ${unitOf(l)}${l.ext.price!=null?' ราคาต่อหน่วย '+money(l.ext.price)+' บาท':''}\n${l.ext.note?'หมายเหตุ/นัดรับ: '+l.ext.note:''}`); m.close(); await saveAll(); };
+      return; }
+    else if(a==='exthand'){ l.ext.status='handed'; l.ext.handedAt=nowIso(); l.prep='pending'; H(`รับ ${it.name} จาก ${uname(l.ext.sciId)} แล้ว — พร้อมจัดเตรียมให้ผู้ใช้`); }
+    else if(a==='ok'){ l.prep='done'; l.prepared=true; l.inspect=(l.inspect||[]).concat({at:nowIso(),by:ME.id,ok:true});
+      if(isChargeForm(q.form)){ l.status='dispensed'; l.cost=Number(l.costDraft??defAmt(l)??0)||0; l.issuedCost=l.cost; } else l.status='issued';
+      l.log=(l.log||[]).concat({at:nowIso(),by:ME.id,a:'ตรวจรับ พร้อมใช้'+(l.cost?' คิดเงิน '+money(l.cost):'')}); H(`ตรวจรับ "${it.name}" พร้อมใช้`); await finishIfAllDone(); }
+    else if(a==='bad'){ const why=await promptBox('ชำรุด ขอเปลี่ยน',`"${it.name}" ชำรุดอย่างไร`); if(why===null) return; l.prep='replace'; l.prepared=false; l.replaceNote=why; l.inspect=(l.inspect||[]).concat({at:nowIso(),by:ME.id,ok:false,note:why}); H(`ตรวจรับ "${it.name}" ชำรุด ขอเปลี่ยน — ${why}`);
+      await sendMail([q.sciId],`[MSL-Project] ${q.ref} แจ้งของชำรุด ขอเปลี่ยน`,`รายการ: ${it.name}\nอาการ: ${why}\nกรุณาเปลี่ยนแล้วนัดรับใหม่ในระบบ`); }
+    await saveAll();
+  });
+  $$('[data-q]').forEach(b=>b.onclick=async()=>{ const a=b.dataset.q; collect();
     if(a==='accept'){ q.status='accepted'; q.note=''; H('นักวิทย์รับงาน'); }
     else if(a==='forward'){
       const others=DB.users.filter(u=>isSci(u)&&u.id!==q.sciId);
-      const m=modal('ส่งต่อใบเบิก',`<div class="f"><label>ส่งต่อให้</label><select id="to">${others.map(u=>`<option value="${u.id}">${esc(u.name)}${unitLabel(u)?' — '+esc(unitLabel(u)):''}</option>`).join('')}</select></div><div class="f"><label>หมายเหตุ</label><input type="text" id="why" placeholder="เช่น ของอยู่ในคลังแขนงอื่น"></div>`,{foot:`<button class="btn" data-ok>ส่งต่อ</button>`});
-      $('[data-ok]',m.el).onclick=async()=>{ const to=$('#to',m.el).value, why=$('#why',m.el).value.trim(); H(`ส่งต่อจาก ${uname(q.sciId)} ไป ${uname(to)}${why?' — '+why:''}`); q.sciId=to; q.status='submitted'; L.forEach(l=>{ l.owner=to; if(l.itemId&&item(l.itemId).owner!==to){ /* keep link to original store item */ } }); for(const l of L) await Store.put('loans',l); await Store.put('requests',q); m.close(); toast('ส่งต่อแล้ว'); location.hash='#/loans'; };
+      const m=modal('ส่งต่อใบเบิกทั้งใบ',`<div class="f"><label>ส่งต่อให้</label><select id="to">${others.map(u=>`<option value="${u.id}">${esc(u.name)}${unitLabel(u)?' — '+esc(unitLabel(u)):''}</option>`).join('')}</select></div><div class="f"><label>หมายเหตุ</label><input type="text" id="why"></div>`,{foot:`<button class="btn" data-ok>ส่งต่อ</button>`});
+      $('[data-ok]',m.el).onclick=async()=>{ const to=$('#to',m.el).value, why=$('#why',m.el).value.trim(); H(`ส่งต่อจาก ${uname(q.sciId)} ไป ${uname(to)}${why?' — '+why:''}`); q.sciId=to; q.status='submitted'; L.forEach(l=>{ l.owner=to; }); await sendMail([to],`[MSL-Project] มีใบเบิกส่งต่อถึงคุณ ${q.ref}`,`${f.short} · กลุ่ม ${g.code}\nส่งต่อโดย ${ME.name}${why?'\nหมายเหตุ: '+why:''}`); m.close(); await saveAll('ส่งต่อแล้ว'); location.hash='#/loans'; };
       return; }
-    else if(a==='reject'){ const why=await promptBox('ไม่อนุมัติใบเบิก','เหตุผล'); if(why===null) return; q.status='rejected'; q.note=why; L.forEach(l=>{ l.status='rejected'; }); H('ไม่อนุมัติ: '+why); }
-    else if(a==='cancel'){ if(!await confirmBox('ยกเลิกคำขอ',`ยกเลิก ${esc(q.ref)}?`,'ยกเลิกคำขอ')) return; q.status='cancelled'; L.forEach(l=>{ l.status='rejected'; }); H('ยกเลิกคำขอ'); }
-    else if(a==='save'){ collect(); H('บันทึกการจัดเตรียม ('+L.filter(l=>l.prepared).length+'/'+L.length+')'); }
-    else if(a==='issue'){ collect(); if(!L.every(l=>l.prepared)){ toast('ติ๊กจัดเตรียมให้ครบก่อน'); return; }
-      if(isChargeForm(q.form)){ if(L.some(l=>l.costDraft==null)){ toast('กรอกจำนวนเงินให้ครบทุกรายการ'); return; } if(L.some(l=>!(l.costDraft>0))&&!await confirmBox('มีรายการที่จำนวนเงินเป็น 0','ยืนยันจ่ายของโดยไม่คิดเงินรายการนั้น?','ยืนยัน')) return; }
-      const addStore=$('#addstore')?$('#addstore').checked:false;
-      for(const l of L){ const it=loanItem(l);
-        if(it.custom){ l.custom=Object.assign({},l.custom,{type:f.type,price:l.price??0,unit:l.unit||l.custom.unit||''});
-          if(addStore){ const x={id:uid('it'),owner:q.sciId,name:l.custom.name,size:l.custom.size||'',unit:l.custom.unit,type:f.type,price:l.price||0,formula:l.formula||undefined,barcode:l.barcode||undefined}; await Store.put('items',x); l.itemId=x.id; } }
-        else if(l.itemId){ const x=item(l.itemId); let ch=false; if(q.form==='chemical'&&l.formula&&!x.formula){ x.formula=l.formula; ch=true; } if(q.form==='equipment'&&l.barcode&&!x.barcode){ x.barcode=l.barcode; ch=true; } if(ch) await Store.put('items',x); }
-        if(isChargeForm(q.form)){ l.status='dispensed'; l.cost=Number(l.costDraft)||0; l.issuedCost=l.cost; delete l.costDraft; l.log=(l.log||[]).concat({at:nowIso(),by:ME.id,a:'จ่ายของ คิดเงิน '+money(l.cost)}); }
-        else { l.status='issued'; l.log=(l.log||[]).concat({at:nowIso(),by:ME.id,a:'ให้ยืม'}); }
-      }
-      q.status='issued'; q.issuedAt=nowIso(); H((isBorrowForm(q.form)?'ให้ยืม':'จ่ายของ')+(isChargeForm(q.form)?' คิดเงินรวม '+money(sum(L,l=>l.cost))+' บาท':''));
-    }
+    else if(a==='reject'){ const why=await promptBox('ไม่อนุมัติใบเบิก','เหตุผล'); if(why===null) return; q.status='rejected'; q.note=why; L.forEach(l=>{ l.status='rejected'; l.prep='rejected'; }); H('ไม่อนุมัติ: '+why); await sendMail(reqUsers(q),`[MSL-Project] ใบเบิก ${q.ref} ไม่ได้รับอนุมัติ`,`เหตุผล: ${why}`); }
+    else if(a==='cancel'){ if(!await confirmBox('ยกเลิกคำขอ',`ยกเลิก ${esc(q.ref)}?`,'ยกเลิกคำขอ')) return; q.status='cancelled'; L.forEach(l=>{ l.status='rejected'; l.prep='rejected'; }); H('ยกเลิกคำขอ'); }
+    else if(a==='save'){ H('บันทึกข้อมูลรายการ'); }
+    else if(a==='schedule'){ const sel=$$('[data-sel]').filter(c=>c.checked).map(c=>L.find(x=>x.id===c.dataset.sel)); if(!sel.length){ toast('เลือกรายการที่จะนัดรับ'); return; }
+      const d0=new Date(Date.now()+864e5); const dv=d0.toISOString().slice(0,10);
+      const m=modal('นัดรับของ',`<p style="margin-top:0">${sel.length} รายการ: ${sel.map(l=>esc(loanItem(l).name)).join(', ')}</p><div class="grid g3"><div class="f"><label>วันที่</label><input id="pd" type="date" value="${dv}"></div><div class="f"><label>เวลา</label><input id="pt" type="time" value="10:00"></div><div class="f"><label>สถานที่</label><input id="pp" type="text" value="${esc(q.room||'')}"></div></div>`,{foot:`<button class="btn o" data-ok>ยืนยันนัดรับ และแจ้งผู้ใช้</button>`});
+      $('[data-ok]',m.el).onclick=async()=>{ const at=new Date($('#pd',m.el).value+'T'+($('#pt',m.el).value||'10:00')).toISOString(), place=$('#pp',m.el).value.trim();
+        sel.forEach(l=>{ l.prep='scheduled'; l.pickupAt=at; l.pickupPlace=place; }); H(`นัดรับ ${sel.length} รายการ ${thDateTime(at)}${place?' · '+place:''}`);
+        await sendMail(reqUsers(q),`[MSL-Project] ของพร้อมรับ ${q.ref} — นัดรับ ${thDateTime(at)}`,`${f.short} · กลุ่ม ${g.code}\nรายการที่จัดเตรียมเสร็จ:\n${sel.map((l,i)=>`${i+1}. ${loanItem(l).name} ${loanItem(l).size||''} จำนวน ${l.qty} ${unitOf(l)}`).join('\n')}\n\nนัดรับ: ${thDateTime(at)}${place?' ที่ '+place:''} (ติดต่อ ${uname(q.sciId)})\nเมื่อรับของแล้ว กรุณาตรวจสภาพในระบบ: "รับแล้ว พร้อมใช้" หรือ "ชำรุด ขอเปลี่ยน"`);
+        m.close(); await saveAll('นัดรับแล้ว ส่งอีเมลแจ้งผู้ใช้'); };
+      return; }
     else if(a==='saveret'){ for(const inp of $$('[data-ret]')){ const l=L.find(x=>x.id===inp.dataset.ret); const rq=Math.min(l.qty,Math.max(0,Number(inp.value)||0)); const base=l.issuedCost??l.cost; l.returnedQty=rq; l.cost=Math.round(base*(l.qty-rq)/l.qty*100)/100; } H('บันทึกจำนวนคืน (เหลือใช้)'); }
-    else if(a==='saveafter'){ collect(); H('บันทึกปริมาณหลังใช้'); }
-    else if(a==='close'){ if(L.some(l=>l.status==='issued')){ toast('ยังมีของที่ยังไม่คืน'); return; } if(q.form==='consumable'){ for(const inp of $$('[data-ret]')){ const l=L.find(x=>x.id===inp.dataset.ret); const rq=Math.min(l.qty,Math.max(0,Number(inp.value)||0)); const base=l.issuedCost??l.cost; l.returnedQty=rq; l.cost=Math.round(base*(l.qty-rq)/l.qty*100)/100; } } if(q.form==='chemical') collect(); q.status='closed'; q.closedAt=nowIso(); H('ปิดงาน'); }
-    for(const l of L) await Store.put('loans',l); await Store.put('requests',q); toast('บันทึกแล้ว'); rerender();
+    else if(a==='saveafter'){ H('บันทึกปริมาณหลังใช้'); }
+    else if(a==='close'){ if(L.some(l=>l.status==='issued')){ toast('ยังมีของที่ยังไม่คืน'); return; } if(q.form==='consumable'){ for(const inp of $$('[data-ret]')){ const l=L.find(x=>x.id===inp.dataset.ret); const rq=Math.min(l.qty,Math.max(0,Number(inp.value)||0)); const base=l.issuedCost??l.cost; l.returnedQty=rq; l.cost=Math.round(base*(l.qty-rq)/l.qty*100)/100; } } q.status='closed'; q.closedAt=nowIso(); H('ปิดงาน'); }
+    await saveAll();
   });
 }
 function lineStatus(l,canReturn){
