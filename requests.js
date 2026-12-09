@@ -92,6 +92,7 @@ function requestNew(el, formKey){
   const scis=()=>DB.users.filter(isSci);
   const draw=()=>{
     const its=DB.items.filter(x=>x.owner===sciId&&x.type===f.type);
+    const old_sel=`      <div class="f" style="max-width:560px"><label>นักวิทยาศาสตร์/วิศวกร (ผู้รับคำขอ)</label><select id="sci">${scis().map(u=>`<option value="${u.id}" ${u.id===sciId?'selected':''}>${esc(u.name)}${unitLabel(u)?' — '+esc(unitLabel(u)):''}${u.id===g.sciId?' (ผู้ดูแลกลุ่ม)':''}</option>`).join('')}</select></div></div>`;
     const q={form:formKey,ref:''};
     el.innerHTML=`<a href="#/loans" class="small">← กลับ</a>
     ${staffMode?'<div class="note o" style="margin-top:8px">บันทึกแทนจากใบเบิกกระดาษ — บันทึกแล้วจะข้ามไปขั้นตอน "กำลังจัดเตรียม" ทันที</div>':''}
@@ -102,7 +103,7 @@ function requestNew(el, formKey){
       <div class="f"><label>มีความประสงค์ขอใช้ห้องปฏิบัติการ</label><input type="text" id="room" value="${esc(room)}" placeholder="เช่น ห้องปฏิบัติการเภสัชเคมี"></div>
       <div class="f"><label>ระหว่างวันที่</label><input type="date" id="d1" value="${esc(d1)}"></div>
       <div class="f"><label>ถึงวันที่</label><input type="date" id="d2" value="${esc(d2)}"></div></div>`:''}
-      <div class="f" style="max-width:560px"><label>นักวิทยาศาสตร์/วิศวกร (ผู้รับคำขอ)</label><select id="sci">${scis().map(u=>`<option value="${u.id}" ${u.id===sciId?'selected':''}>${esc(u.name)}${unitLabel(u)?' — '+esc(unitLabel(u)):''}${u.id===g.sciId?' (ผู้ดูแลกลุ่ม)':''}</option>`).join('')}</select></div></div>
+      ${staffMode?old_sel:`<div class="f" style="max-width:560px"><label>นักวิทยาศาสตร์/วิศวกร (ผู้รับคำขอ)</label><div style="padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--p50)"><b>${esc(uname(g.sciId))}</b>${unitLabel(user(g.sciId))?' — '+esc(unitLabel(user(g.sciId))):''} <span class="small muted">(นักวิทย์ผู้ดูแลกลุ่ม)</span></div></div></div>`}
     <div class="card"><h2>${formKey==='chemical'?'รายการสารเคมี / ชุดทดสอบ':formKey==='equipment'?'รายการครุภัณฑ์':'รายการ'}</h2>
     <p class="small muted" style="margin-top:-6px">พิมพ์ชื่อแล้วเลือกจากคลังของนักวิทย์ได้ ถ้าไม่มีในคลังพิมพ์เองได้เลย${formKey==='chemical'?' · ระบุปริมาณและหน่วย (ของเหลว ml/L · ของแข็ง mg/g/kg)':''}</p>
     <datalist id="dl">${its.map(x=>`<option value="${esc(x.name)}${x.size?' | '+esc(x.size):''}"></option>`).join('')}</datalist>
@@ -112,7 +113,8 @@ function requestNew(el, formKey){
     <div class="row"><button class="btn" id="send">ส่งให้นักวิทยาศาสตร์</button><a class="btn g" href="#/loans">ยกเลิก</a></div>`;
     const gsel=$('#grp'); if(gsel) gsel.onchange=()=>{ g=group(gsel.value); if(!(staffMode&&myRole()==='sci')) sciId=g.sciId; by=g.members[0]; draw(); };
     const bysel=$('#by'); if(bysel) bysel.onchange=()=>{ by=bysel.value; };
-    $('#sci').onchange=e=>{ sciId=e.target.value; rows.forEach(r=>r.itemId=''); draw(); };
+    if($('#sci')) $('#sci').onchange=e=>{ sciId=e.target.value; rows.forEach(r=>r.itemId=''); draw(); };
+    if(!staffMode) sciId=g.sciId;
     if($('#room')){ $('#room').oninput=e=>room=e.target.value; $('#d1').oninput=e=>d1=e.target.value; $('#d2').oninput=e=>d2=e.target.value; } else { d1=''; d2=''; }
     $$('[data-r]').forEach(inp=>inp.onchange=()=>{ const r=rows[inp.dataset.i], k=inp.dataset.r; r[k]=k==='qty'?Number(inp.value)||0:inp.value.trim();
       if(k==='name'){ const [n,sz]=r.name.split(' | '); const x=its.find(x=>x.name===n.trim()&&(!sz||x.size===sz.trim())); if(x){ r.name=x.name; r.size=x.size; r.unit=x.unit; r.itemId=x.id; } else r.itemId=''; draw(); } });
