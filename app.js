@@ -90,7 +90,7 @@ function seed(){
     budgetPerStudent:3000,
     courses:{ATM:{name:'โครงการพิเศษทางการแพทย์แผนไทยประยุกต์',code:'ATM64-485'}, RX:{name:'ปัญหาพิเศษทางด้านเภสัชกรรม',code:'PHA62-570'}, SSE:{name:'โครงงานด้านวิทยาศาสตร์การกีฬา',code:'SSE63-381'}},
     categories:['ค่าถ่ายเอกสาร','ค่าเดินทาง','ค่าขอจริยธรรม','ค่าโปสเตอร์','ค่าตัวอย่าง','ค่าตอบแทน subject','ค่าบริการวิเคราะห์/ทดสอบ','ค่าสารเคมี','ค่าวัสดุและอุปกรณ์'],
-    checklist:['ใบเสร็จรับเงิน/บิลเงินสด (มีชื่อ-ที่อยู่ผู้ขาย ผู้ซื้อในนามมหาวิทยาลัยวลัยลักษณ์ วันที่ เล่มที่ เลขที่ รายการ ลายมือชื่อผู้รับเงิน)','ใบสำคัญรับเงิน พร้อมสำเนาบัตรผู้รับเงิน (ถ้ามี)','ใบรับรองแทนใบเสร็จ ตามแบบฟอร์มมหาวิทยาลัย (ถ้ามี)','แบบ พ.7 ที่กรอกและลงนามแล้ว','ใบสรุปขอเบิก (ใบปะหน้า) ลงนามแล้ว'],
+    checklist:['ใบเสร็จรับเงิน/บิลเงินสด ที่สมบูรณ์ (ชื่อ-ที่อยู่ผู้ขาย เลขประจำตัวผู้เสียภาษีของผู้ขาย ผู้ซื้อในนามมหาวิทยาลัยวลัยลักษณ์ วันที่ เล่มที่ เลขที่ รายการ จำนวนเงินเป็นตัวเลขและตัวหนังสือ ลายมือชื่อผู้รับเงิน)','กรณีไม่ได้ชำระเป็นเงินสด: สลิปการโอนเงินไปยังผู้ขาย พิมพ์ลงกระดาษ A4','ใบสำคัญรับเงิน พร้อมสำเนาบัตรผู้รับเงิน (ถ้ามี)','ใบรับรองแทนใบเสร็จ ตามแบบฟอร์มมหาวิทยาลัย (ถ้ามี)','แบบ พ.7 ที่กรอกและลงนามแล้ว','ใบสรุปขอเบิก (ใบปะหน้า) ลงนามแล้ว'],
     forms:{p7_ATM:'forms/p7-ATM.pdf', p7_RX:'forms/p7-RX.pdf', p7_SSE:'forms/p7-SSE.pdf'},
     reminderDays:7
   };
@@ -155,10 +155,11 @@ function seed(){
 }
 
 /* ---------- data store ---------- */
+function migrate(){ const ck=DB.settings.checklist||[]; if(ck[0]&&ck[0].startsWith('ใบเสร็จรับเงิน/บิลเงินสด (มีชื่อ')){ const fresh=seed().settings.checklist; ck.splice(0,1,fresh[0],fresh[1]); Store.persist(); } }
 let DB = null, ME = null;
 const Store = {
   async load(){
-    if(DEMO){ try{ DB = JSON.parse(localStorage.getItem(LS_DB)); }catch(e){} if(!DB||!DB.settings){ DB = seed(); this.persist(); } return; }
+    if(DEMO){ try{ DB = JSON.parse(localStorage.getItem(LS_DB)); }catch(e){} if(!DB||!DB.settings){ DB = seed(); this.persist(); } migrate(); return; }
     const tok=(JSON.parse(localStorage.getItem(LS_SES)||'{}')).token;
     if(!tok){ DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],seq:{},meta:{}}; return; }
     try{ const r = await api('load',{}); DB = r.db; }catch(e){ localStorage.removeItem(LS_SES); DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],seq:{},meta:{}}; }
@@ -480,7 +481,7 @@ function claimEditor(el, c){
   const sciMode = c && canEditClaimAsSci(c);
   c = c ? JSON.parse(JSON.stringify(c)) : {id:uid('c'),ref:'',groupId:gs[0].id,claimantId:ME.id,status:'draft',createdAt:nowIso(),bank:{bank:'',name:ME.name,no:''},lines:[],approvedAmount:null,transferredAmount:0,checks:[],history:[]};
   const cats=DB.settings.categories;
-  const blank=()=>({id:uid('l'),docType:'full',category:cats[0],date:new Date().toISOString().slice(0,10),vendor:'',book:'',amount:0,uniRef:''});
+  const blank=()=>({id:uid('l'),pay:'cash',docType:'full',category:cats[0],date:new Date().toISOString().slice(0,10),vendor:'',book:'',amount:0,uniRef:''});
   if(!c.lines.length) c.lines.push(blank());
   const draw=()=>{
     const g=group(c.groupId), b=budget(g);
@@ -494,11 +495,13 @@ function claimEditor(el, c){
       <div class="f"><label>รายการ (บริษัท ร้านค้า)</label><input type="text" data-f="vendor" data-i="${i}" value="${esc(l.vendor)}"></div>
       <div class="f"><label>เล่มที่/เลขที่</label><input type="text" data-f="book" data-i="${i}" value="${esc(l.book)}"></div>
       <div class="f"><label>จำนวนเงิน (บาท)</label><input type="number" step="0.01" min="0" data-f="amount" data-i="${i}" value="${l.amount||''}"></div>
+      <div class="f"><label>วิธีชำระเงินให้ผู้ขาย</label><select data-f="pay" data-i="${i}"><option value="cash" ${l.pay!=='transfer'?'selected':''}>เงินสด</option><option value="transfer" ${l.pay==='transfer'?'selected':''}>โอน / สแกนจ่าย (แนบสลิป A4)</option></select></div>
       ${sciMode?`<div class="f"><label>เลขอ้างอิง (ระบบมหาวิทยาลัย)</label><input type="text" data-f="uniRef" data-i="${i}" value="${esc(l.uniRef)}"></div>`:''}
       </div><div class="right"><button class="btn sm d" data-rm="${i}">ลบรายการนี้</button></div></div>`).join('')}</div>
     <div class="row between" style="margin-top:12px"><button class="btn g" id="addl">${icon('plus')}เพิ่มใบเสร็จ</button><div style="font-size:20px;font-weight:700">รวม <span class="num" id="tot">${money(claimTotal(c))}</span> บาท</div></div></div>
     <div class="card"><h2>บัญชีรับเงิน</h2><div class="grid g3"><div class="f"><label>ธนาคาร</label><input type="text" id="bk" value="${esc(c.bank.bank)}"></div><div class="f"><label>ชื่อบัญชี</label><input type="text" id="bn" value="${esc(c.bank.name)}"></div><div class="f"><label>หมายเลขบัญชี</label><input type="text" id="bno" value="${esc(c.bank.no)}" inputmode="numeric"></div></div></div>
     <div class="card"><h2>เช็กลิสต์หลักฐาน</h2>${DB.settings.checklist.map((t,i)=>`<label class="check"><input type="checkbox" data-ck="${i}" ${c.checks[i]?'checked':''}> <span>${esc(t)}</span></label>`).join('')}
+    <div class="note o" style="margin-top:10px">ใบเสร็จที่สมบูรณ์ต้องมี <b>เลขประจำตัวผู้เสียภาษีของผู้ขาย</b> และ<b>จำนวนเงินทั้งตัวเลขและตัวหนังสือ</b> · ถ้าไม่ได้ชำระเป็นเงินสด ให้แนบ<b>สลิปการโอนเงินไปยังผู้ขาย พิมพ์ลงกระดาษ A4</b> · <a href="forms/sample-receipt.pdf" target="_blank" rel="noopener">ดูตัวอย่างใบเสร็จที่สมบูรณ์</a></div>
     <div class="note" style="margin-top:10px">ค่าใช้จ่ายเบิกได้เฉพาะ ค่าวัสดุ อุปกรณ์ สารเคมี วัตถุดิบ ตัวอย่างอาหาร ค่าน้ำมันรถ ค่าถ่ายเอกสาร — ค่าคู่มือต่าง ๆ ค่าที่พัก ค่าใช้จ่ายเกี่ยวกับการถ่ายรูป เบิกไม่ได้</div></div>
     <div class="row"><button class="btn ${isNew?'o':''}" id="save">${isNew?'ส่งคำขอเบิก':'บันทึก'}</button><a class="btn g" href="#/claims${isNew?'':'/'+c.id}">ยกเลิก</a></div>`;
     const g2=$('#grp'); if(g2) g2.onchange=()=>{c.groupId=g2.value;draw();};
@@ -510,6 +513,7 @@ function claimEditor(el, c){
     $('#save').onclick=async()=>{
       const bad=c.lines.find(l=>!l.vendor.trim()||!l.date||!(l.amount>0)); if(bad){ toast('กรอกวันที่ ร้านค้า และจำนวนเงินให้ครบทุกรายการ'); return; }
       if(!c.bank.bank||!c.bank.name||!c.bank.no){ toast('กรอกข้อมูลบัญชีรับเงินให้ครบ'); return; }
+      const slipIdx=DB.settings.checklist.findIndex(t=>t.includes('สลิป')); if(c.lines.some(l=>l.pay==='transfer')&&slipIdx>=0&&!c.checks[slipIdx]){ toast('มีรายการที่โอนเงิน — ติ๊กยืนยันว่าแนบสลิปโอนเงิน (พิมพ์ A4) แล้ว'); return; }
       if(isNew){
         const p=periodOf(), g=group(c.groupId); const n=await Store.nextSeq(`PC-${g.branch}-${p.fy}Q${p.q}`);
         c.ref=`PC-${g.branch}-${p.fy}Q${p.q}-${String(n).padStart(3,'0')}`; c.status='submitted'; c.createdAt=nowIso(); c.history=[{at:nowIso(),by:ME.id,a:'ยื่นเบิก '+money(claimTotal(c))+' บาท'}];
@@ -555,7 +559,7 @@ function claimView(el,c){
     <button class="btn g" data-pdf="p7">${icon('dl')}แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว</button>
     ${sci?`<button class="btn g" data-pdf="expense" ${missingRef?'disabled title="ใส่เลขอ้างอิงให้ครบทุกรายการก่อน"':''}>${icon('dl')}Expense form (PDF)</button>`:''}
   </div>${sci&&missingRef?'<p class="small muted" style="margin:8px 0 0">Expense form ดาวน์โหลดได้เมื่อทุกรายการมีเลขอ้างอิงของมหาวิทยาลัยแล้ว</p>':''}</div>
-  <div class="card"><h2>รายการใบเสร็จ (เรียงตามแบบ Expense form)</h2><div class="tw"><table><thead><tr><th>#</th><th>ประเภท</th><th>วันที่</th><th>รายการ (บริษัท ร้านค้า)</th><th>เล่มที่/เลขที่</th><th>หมวด</th><th class="num">จำนวนเงิน</th><th>เลขอ้างอิง</th></tr></thead><tbody>${L.map((l,i)=>`<tr><td>${i+1}</td><td>${DOC_TYPES[l.docType]}</td><td>${thDate(l.date)}</td><td>${esc(l.vendor)}</td><td>${esc(l.book)}</td><td>${esc(l.category)}</td><td class="num">${money(l.amount)}</td><td>${l.uniRef?esc(l.uniRef):'<span class="chip warn">รอนักวิทย์</span>'}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="6" class="right">รวม</td><td class="num">${money(claimTotal(c))}</td><td></td></tr></tfoot></table></div></div>
+  <div class="card"><h2>รายการใบเสร็จ (เรียงตามแบบ Expense form)</h2><div class="tw"><table><thead><tr><th>#</th><th>ประเภท</th><th>วันที่</th><th>รายการ (บริษัท ร้านค้า)</th><th>เล่มที่/เลขที่</th><th>หมวด</th><th class="num">จำนวนเงิน</th><th>เลขอ้างอิง</th></tr></thead><tbody>${L.map((l,i)=>`<tr><td>${i+1}</td><td>${DOC_TYPES[l.docType]}</td><td>${thDate(l.date)}</td><td>${esc(l.vendor)}${l.pay==='transfer'?' <span class="chip o">โอน · แนบสลิป</span>':''}</td><td>${esc(l.book)}</td><td>${esc(l.category)}</td><td class="num">${money(l.amount)}</td><td>${l.uniRef?esc(l.uniRef):'<span class="chip warn">รอนักวิทย์</span>'}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="6" class="right">รวม</td><td class="num">${money(claimTotal(c))}</td><td></td></tr></tfoot></table></div></div>
   <div class="grid g2"><div class="card"><h2>บัญชีรับเงิน</h2><p style="margin:0">${esc(c.bank.bank)}<br>ชื่อบัญชี ${esc(c.bank.name)}<br>เลขที่ ${esc(c.bank.no)}</p></div>
   <div class="card"><h2>ประวัติ</h2><ul class="hist">${c.history.map(h=>`<li><b>${thDateTime(h.at)}</b> · ${esc(uname(h.by))}<br>${esc(h.a)}</li>`).join('')}</ul></div></div>`;
   $$('[data-a]').forEach(b=>b.onclick=()=>claimStep(c,b.dataset.a));
@@ -639,6 +643,7 @@ PAGES.docs = el => {
   const p7 = ME.role==='student'&&g ? [['p7_'+g.branch,'แบบ พ.7 ('+BRANCHES[g.branch]+') — ฉบับเปล่า']] : Object.keys(BRANCHES).map(b=>['p7_'+b,'แบบ พ.7 '+BRANCHES[b]+' — ฉบับเปล่า']);
   el.innerHTML=`<div class="head-row"><div><h1>เอกสารดาวน์โหลด</h1><p class="sub">แบบฟอร์มสำหรับการเบิกและการทำโครงงาน</p></div>${ME.role==='admin'?`<button class="btn" id="add">${icon('plus')}เพิ่มเอกสาร</button>`:''}</div>
   <div class="items">${p7.map(([k,t])=>`<div class="item"><div><div class="t">${esc(t)}</div><div class="m">ใช้แนบการเบิกเงินสดย่อย (ในหน้าคำขอเบิก ระบบเติมยอดเงินให้อัตโนมัติ)</div></div><a class="btn g sm" href="${esc(S.forms[k]||'')}" download>${icon('dl')}ดาวน์โหลด</a></div>`).join('')}
+  <div class="item"><div><div class="t">ตัวอย่างใบเสร็จรับเงินที่สมบูรณ์</div><div class="m">ต้องมีเลขประจำตัวผู้เสียภาษีของผู้ขาย และจำนวนเงินทั้งตัวเลขและตัวหนังสือ · ถ้าโอนเงิน แนบสลิปพิมพ์ A4</div></div><a class="btn g sm" href="forms/sample-receipt.pdf" target="_blank" rel="noopener">${icon('dl')}เปิดดู</a></div>
   ${DB.docs.map(d=>`<div class="item"><div><div class="t">${esc(d.name)}</div><div class="m">${esc(d.note||'')}</div></div><div class="row">${d.url?`<a class="btn g sm" href="${esc(d.url)}" download="${esc(d.fileName||d.name)}" target="_blank" rel="noopener">${icon('dl')}ดาวน์โหลด</a>`:'<span class="chip warn">ยังไม่มีไฟล์</span>'}${ME.role==='admin'?` <button class="btn sm g" data-ed="${d.id}">แก้ไข</button> <button class="btn sm d" data-del="${d.id}">ลบ</button>`:''}</div></div>`).join('')}</div>`;
   if(ME.role!=='admin') return;
   const edit=d=>{ d=d||{id:uid('d'),name:'',url:'',note:''};
