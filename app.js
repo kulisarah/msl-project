@@ -209,6 +209,8 @@ const user = id => DB.users.find(u=>u.id===id) || {name:'-',id};
 const uname = id => user(id).name;
 const item = id => DB.items.find(x=>x.id===id) || {name:'(รายการถูกลบ)',unit:'',type:'',price:0};
 const group = id => DB.groups.find(g=>g.id===id);
+/* item for a loan line: store item, or the user's own typed item (custom) */
+function loanItem(l){ if(l.itemId){ const x=DB.items.find(i=>i.id===l.itemId); if(x) return x; } const c=l.custom||{}; return {name:c.name||'(ไม่ระบุ)',size:c.size||'',unit:c.unit||'',type:c.type||'ยังไม่ระบุประเภท',price:Number(c.price)||0,owner:l.owner,custom:true}; }
 function myGroups(){
   if(!ME) return [];
   if(['admin','exec','head'].includes(myRole())) return DB.groups;
@@ -220,8 +222,8 @@ function myGroups(){
 function budget(g){
   const total = DB.settings.budgetPerStudent * g.members.length;
   const L = DB.loans.filter(l=>l.groupId===g.id);
-  const mat = sum(L.filter(l=>l.status==='dispensed'&&item(l.itemId).type!=='สารเคมี'), l=>l.cost);
-  const chem = sum(L.filter(l=>l.status==='dispensed'&&item(l.itemId).type==='สารเคมี'), l=>l.cost);
+  const mat = sum(L.filter(l=>l.status==='dispensed'&&loanItem(l).type!=='สารเคมี'), l=>l.cost);
+  const chem = sum(L.filter(l=>l.status==='dispensed'&&loanItem(l).type==='สารเคมี'), l=>l.cost);
   const dmg = sum(L.filter(l=>['damaged','lost','failed'].includes(l.status)), l=>l.cost);
   const C = DB.claims.filter(c=>c.groupId===g.id);
   const bills = sum(C.filter(c=>c.status==='transferred'), c=>c.transferredAmount);
@@ -393,7 +395,7 @@ PAGES.loans = (el, args) => {
   else if(isStaffRole(r)) L=DB.loans.filter(l=>myGroups().some(g=>g.id===l.groupId));
   else L=DB.loans.slice();
   const outstanding = l=>['requested','issued'].includes(l.status);
-  const fl = L.filter(l=>(loanFilter.st==='all'||(loanFilter.st==='out'?outstanding(l):!outstanding(l)))&&(loanFilter.type==='all'||item(l.itemId).type===loanFilter.type)).sort((a,b)=>b.at.localeCompare(a.at));
+  const fl = L.filter(l=>(loanFilter.st==='all'||(loanFilter.st==='out'?outstanding(l):!outstanding(l)))&&(loanFilter.type==='all'||loanItem(l).type===loanFilter.type)).sort((a,b)=>b.at.localeCompare(a.at));
   const pend = r==='sci'?L.filter(l=>l.owner===ME.id&&l.status==='requested'):[];
   el.innerHTML = `<div class="head-row"><div><h1>${r==='student'?'ยืม-เบิกของ':'ยืม-คืน และเบิกของ'}</h1><p class="sub">วัสดุถาวร · วัสดุสิ้นเปลือง · สารเคมี · ครุภัณฑ์</p></div>${(r==='student')?`<a class="btn" href="#/loans/new">${icon('plus')}ขอยืม/เบิกของ</a>`:''}</div>
   ${pend.length?`<div class="card"><h2>คำขอรออนุมัติจากคลังของฉัน (${pend.length})</h2>${loanTable(pend,true)}</div>`:''}
@@ -407,17 +409,26 @@ PAGES.loans = (el, args) => {
 function loanTable(L, approveMode){
   const r=myRole();
   return `<div class="tw"><table><thead><tr><th>วันที่</th><th>กลุ่ม</th><th>รายการ</th><th>ประเภท</th><th class="num">จำนวน</th><th>คลัง</th><th>สถานะ</th><th class="num">คิดเงิน</th><th></th></tr></thead><tbody>${L.map(l=>{
-    const it=item(l.itemId), g=group(l.groupId)||{}; const s=LOAN_ST[l.status]||{t:l.status};
+    const it=loanItem(l), g=group(l.groupId)||{}; const s=LOAN_ST[l.status]||{t:l.status};
     const isOwner=l.owner===ME.id||r==='admin', isCheck=(g.sciId===ME.id)||(g.staffIds||[]).includes(ME.id)||r==='admin';
     let acts='';
     if(l.status==='requested'&&isOwner) acts=`<button class="btn sm" data-loan="${l.id}" data-a="issue">${it.type==='วัสดุถาวร'||it.type==='ครุภัณฑ์'?'อนุมัติให้ยืม':'จ่ายของ'}</button> <button class="btn sm d" data-loan="${l.id}" data-a="reject">ไม่อนุมัติ</button>`;
     else if(l.status==='issued'&&isCheck) acts=`<button class="btn sm" data-loan="${l.id}" data-a="return">รับคืน</button> <button class="btn sm g" data-loan="${l.id}" data-a="damaged">ชำรุด</button> <button class="btn sm g" data-loan="${l.id}" data-a="lost">สูญหาย</button>`;
     else if(l.status==='dispensed'&&it.type==='วัสดุสิ้นเปลือง'&&isCheck) acts=`<button class="btn sm g" data-loan="${l.id}" data-a="failed">แจ้งเสีย</button>`;
     else if(['damaged','lost'].includes(l.status)&&isCheck) acts=`<button class="btn sm g" data-loan="${l.id}" data-a="buyback">ซื้อคืนแล้ว</button>`;
-    return `<tr><td>${thDate(l.at)}</td><td>${esc(g.code||'-')}</td><td>${esc(it.name)} <span class="muted small">${esc(it.size||'')}</span>${l.note?`<div class="small muted">${esc(l.note)}</div>`:''}</td><td>${esc(it.type)}</td><td class="num">${l.qty} ${esc(it.unit)}</td><td>${esc(uname(l.owner))}</td><td><span class="chip ${s.c||''}">${s.t}</span></td><td class="num">${l.cost?money(l.cost):'-'}</td><td class="act">${acts}</td></tr>`; }).join('')}</tbody></table></div>`;
+    return `<tr><td>${thDate(l.at)}</td><td>${esc(g.code||'-')}</td><td>${esc(it.name)} <span class="muted small">${esc(it.size||'')}</span>${it.custom?' <span class="chip warn">พิมพ์เอง</span>':''}${l.custom&&l.custom.note?`<div class="small muted">หมายเหตุ: ${esc(l.custom.note)}</div>`:''}${l.note?`<div class="small muted">${esc(l.note)}</div>`:''}</td><td>${esc(it.type)}</td><td class="num">${l.qty} ${esc(it.unit)}</td><td>${esc(uname(l.owner))}</td><td><span class="chip ${s.c||''}">${s.t}</span></td><td class="num">${l.cost?money(l.cost):'-'}</td><td class="act">${acts}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 async function loanAction(id, a){
-  const l=DB.loans.find(x=>x.id===id); const it=item(l.itemId); const log=(t)=>{l.log=l.log||[]; l.log.push({at:nowIso(),by:ME.id,a:t});};
+  const l=DB.loans.find(x=>x.id===id); const it=loanItem(l); const log=(t)=>{l.log=l.log||[]; l.log.push({at:nowIso(),by:ME.id,a:t});};
+  if(a==='issue'&&it.custom&&!(l.custom&&l.custom.type)){
+    const m=modal('ระบุรายละเอียดรายการที่พิมพ์เอง',`<p style="margin-top:0"><b>${esc(it.name)}</b> ${esc(it.size)} × ${l.qty}${l.custom.note?`<br><span class="small muted">หมายเหตุ: ${esc(l.custom.note)}</span>`:''}</p>
+      <div class="grid g3"><div class="f"><label>ประเภท</label><select id="ct">${ITEM_TYPES.map(t=>`<option>${t}</option>`).join('')}</select></div><div class="f"><label>หน่วย</label><input id="cu" type="text" value="${esc(l.custom.unit||'')}" placeholder="เช่น ขวด กล่อง"></div><div class="f"><label>ราคาต่อหน่วย (บาท)</label><input id="cp" type="number" step="0.01" value="0"></div></div>
+      <label class="check"><input type="checkbox" id="cadd" checked> เพิ่มรายการนี้เข้าคลังของฉันด้วย (ครั้งหน้านักศึกษาเลือกจากคลังได้เลย)</label>`,{foot:`<button class="btn" data-ok>ถัดไป</button>`});
+    $('[data-ok]',m.el).onclick=async()=>{ Object.assign(l.custom,{type:$('#ct',m.el).value,unit:$('#cu',m.el).value.trim(),price:Number($('#cp',m.el).value)||0});
+      if($('#cadd',m.el).checked){ const x={id:uid('it'),owner:l.owner,name:l.custom.name,size:l.custom.size||'',unit:l.custom.unit,type:l.custom.type,price:l.custom.price}; await Store.put('items',x); l.itemId=x.id; }
+      await Store.put('loans',l); m.close(); loanAction(id,'issue'); };
+    return;
+  }
   if(a==='issue'){
     if(it.type==='สารเคมี'||it.type==='วัสดุสิ้นเปลือง'){
       const m=modal('จ่าย'+it.type,`<p><b>${esc(it.name)}</b> × ${l.qty} ${esc(it.unit)} (ราคาคลัง ${money(it.price)} บาท/${esc(it.unit)})</p>
@@ -449,14 +460,18 @@ function loanNew(el){
     <div class="card"><div class="f"><label>เลือกคลัง (นักวิทยาศาสตร์ในฝ่าย)</label><select id="own">${scis.map(s=>`<option value="${s.id}" ${s.id===owner?'selected':''}>${esc(s.name)}${unitLabel(s)?' — '+esc(unitLabel(s)):''}${s.id===g.sciId?' (นักวิทย์ประจำกลุ่ม)':''}</option>`).join('')}</select></div>
     ${owner!==g.sciId?'<div class="note">ขอจากคลังของนักวิทย์ท่านอื่น — คำขอจะส่งไปที่นักวิทย์เจ้าของคลังเพื่ออนุมัติ</div>':''}
     <div class="tw"><table><thead><tr><th>รายการ</th><th>ประเภท</th><th class="num">ราคา/หน่วย</th><th></th></tr></thead><tbody>${its.map(x=>`<tr><td>${esc(x.name)} <span class="muted small">${esc(x.size)}</span></td><td>${esc(x.type)}</td><td class="num">${x.price?money(x.price)+' / '+esc(x.unit):'-'}</td><td><button class="btn sm g" data-add="${x.id}">${icon('plus')}เพิ่ม</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">คลังนี้ยังไม่มีรายการ</td></tr>'}</tbody></table></div></div>
-    <div class="card"><h2>รายการที่ขอ</h2>${cart.length?`<div class="items">${cart.map((c,i)=>{const x=item(c.itemId);return `<div class="item"><div><div class="t">${esc(x.name)} ${esc(x.size)}</div><div class="m">${esc(x.type)} · คลัง ${esc(uname(x.owner))}</div></div><div class="row"><input type="number" min="1" value="${c.qty}" data-q="${i}" style="width:90px"> ${esc(x.unit)} <button class="btn sm d" data-rm="${i}">ลบ</button></div></div>`;}).join('')}</div>
+    <div class="card"><h2>ไม่มีในคลัง? พิมพ์รายการเอง</h2><p class="small muted" style="margin-top:-6px">กรณีนักวิทย์ยังไม่ได้อัปเดตคลัง — นักวิทย์จะระบุประเภทและราคาให้ตอนอนุมัติ</p>
+    <div class="grid g4"><div class="f"><label>รายการที่ต้องการ *</label><input type="text" id="cn" placeholder="เช่น ขวดสีชา"></div><div class="f"><label>ขนาด</label><input type="text" id="cs" placeholder="เช่น 100 ml"></div><div class="f"><label>จำนวน *</label><div class="row" style="flex-wrap:nowrap"><input type="number" id="cq" min="1" value="1" style="width:80px"><input type="text" id="cu" placeholder="หน่วย"></div></div><div class="f"><label>หมายเหตุ</label><input type="text" id="cnote" placeholder="เช่น ยี่ห้อ/เกรดที่ต้องการ"></div></div>
+    <button class="btn g" id="cadd">${icon('plus')}เพิ่มรายการนี้</button></div>
+    <div class="card"><h2>รายการที่ขอ</h2>${cart.length?`<div class="items">${cart.map((c,i)=>{const x=c.custom?{name:c.custom.name,size:c.custom.size,unit:c.custom.unit,type:'พิมพ์เอง',owner}:item(c.itemId);return `<div class="item"><div><div class="t">${esc(x.name)} ${esc(x.size)}</div><div class="m">${esc(x.type)} · คลัง ${esc(uname(x.owner))}${c.custom&&c.custom.note?' · หมายเหตุ: '+esc(c.custom.note):''}</div></div><div class="row"><input type="number" min="1" value="${c.qty}" data-q="${i}" style="width:90px"> ${esc(x.unit)} <button class="btn sm d" data-rm="${i}">ลบ</button></div></div>`;}).join('')}</div>
     <div class="f" style="margin-top:12px"><label>หมายเหตุถึงนักวิทย์</label><input type="text" id="note" placeholder="เช่น ใช้วันที่ ... ห้อง ..."></div><button class="btn" id="send">ส่งคำขอ</button>`:'<div class="empty">ยังไม่ได้เลือกรายการ</div>'}</div>`;
-    $('#own').onchange=e=>{owner=e.target.value;draw();};
+    $('#own').onchange=e=>{owner=e.target.value; cart.forEach(c=>{ if(c.custom) c.owner=owner; }); draw();};
+    $('#cadd').onclick=()=>{ const n=$('#cn').value.trim(), q=Math.max(1,Number($('#cq').value)||1); if(!n){ toast('พิมพ์ชื่อรายการก่อน'); $('#cn').focus(); return; } cart.push({custom:{name:n,size:$('#cs').value.trim(),unit:$('#cu').value.trim(),note:$('#cnote').value.trim()},qty:q,owner}); draw(); };
     $$('[data-add]').forEach(b=>b.onclick=()=>{ const id=b.dataset.add; const f=cart.find(c=>c.itemId===id); if(f) f.qty++; else cart.push({itemId:id,qty:1}); draw(); });
     $$('[data-q]').forEach(i=>i.onchange=()=>{cart[i.dataset.q].qty=Math.max(1,Number(i.value)||1);});
     $$('[data-rm]').forEach(b=>b.onclick=()=>{cart.splice(Number(b.dataset.rm),1);draw();});
     const s=$('#send'); if(s) s.onclick=async()=>{ const reqId=uid('R'), note=$('#note').value.trim();
-      for(const c of cart){ const x=item(c.itemId); await Store.put('loans',{id:uid('ln'),reqId,groupId:g.id,itemId:c.itemId,owner:x.owner,qty:c.qty,status:'requested',cost:0,requestedBy:ME.id,at:nowIso(),note,log:[{at:nowIso(),by:ME.id,a:'ส่งคำขอ'}]}); }
+      for(const c of cart){ const own=c.custom?(c.owner||owner):item(c.itemId).owner; await Store.put('loans',{id:uid('ln'),reqId,groupId:g.id,itemId:c.custom?'':c.itemId,custom:c.custom||undefined,owner:own,qty:c.qty,status:'requested',cost:0,requestedBy:ME.id,at:nowIso(),note,log:[{at:nowIso(),by:ME.id,a:'ส่งคำขอ'}]}); }
       toast('ส่งคำขอแล้ว'); location.hash='#/loans'; };
   };
   draw();
