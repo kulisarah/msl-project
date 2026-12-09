@@ -12,6 +12,13 @@ const REQ_ST = {
   closed:{t:'ปิดงานแล้ว',c:'ok'}, rejected:{t:'ไม่อนุมัติ',c:'bad'}, cancelled:{t:'ยกเลิก',c:''}
 };
 const REQ_FLOW = ['submitted','accepted','issued','closed'];
+/* ลำดับขั้นการมอบหมาย: นักวิทยาศาสตร์ > พนักงานวิทยาศาสตร์ > พนักงานห้องทดลอง */
+const RANK = {sci:3, scistaff:2, staff:1};
+const rankOf = u => Math.max(0,...rolesOf(u).map(r=>RANK[r]||0));
+function subordinatesOf(u){ const rk=rankOf(u), br=userBranches(u);
+  const all=DB.users.filter(x=>x.id!==u.id&&rankOf(x)>0&&rankOf(x)<rk);
+  const same=all.filter(x=>!br.length||!userBranches(x).length||userBranches(x).some(b=>br.includes(b)));
+  return same.length?same:all; }
 const reqLines = q => DB.loans.filter(l=>l.reqId===q.id);
 const reqOf = id => (DB.requests||[]).find(q=>q.id===id);
 const isChargeForm = f => f==='consumable'||f==='chemical';
@@ -36,9 +43,9 @@ PAGES.loans = (el, args) => {
   if(args[0]==='new') return requestNew(el, args[1]);
   if(args[0]==='r') return requestView(el, reqOf(args[1]));
   const r=myRole(); const gids=myGroups().map(g=>g.id);
-  const extFor=q=>reqLines(q).some(l=>l.ext&&l.ext.sciId===ME.id); let Q=(DB.requests||[]).filter(q=>gids.includes(q.groupId) || q.sciId===ME.id || extFor(q) || r==='admin' || (isStaffRole(r)&&userBranches(ME).includes((group(q.groupId)||{}).branch)));
+  const extFor=q=>reqLines(q).some(l=>l.ext&&l.ext.sciId===ME.id); let Q=(DB.requests||[]).filter(q=>gids.includes(q.groupId) || q.sciId===ME.id || q.assigneeId===ME.id || extFor(q) || r==='admin' || (isStaffRole(r)&&userBranches(ME).includes((group(q.groupId)||{}).branch)));
   const act=q=>['submitted','accepted','issued'].includes(q.status);
-  const mine = r==='sci' ? Q.filter(q=>q.sciId===ME.id&&act(q)) : [];
+  const mine = Q.filter(q=>act(q)&&((r==='sci'&&q.sciId===ME.id&&!q.assigneeId)||q.assigneeId===ME.id||(r==='sci'&&q.sciId===ME.id&&q.status==='submitted')));
   const extReq = r==='sci' ? Q.filter(q=>reqLines(q).some(l=>l.ext&&l.ext.sciId===ME.id&&l.ext.status==='requested')) : [];
   const list=Q.filter(q=>reqTab==='all'||(reqTab==='active'?act(q):!act(q))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   const canNew=['student','advisor','sci','scistaff','staff'].includes(r);
@@ -142,7 +149,9 @@ function requestView(el, q){
   const g=group(q.groupId), f=FORMS[q.form], r=myRole(), L=reqLines(q), s=REQ_ST[q.status]||{t:q.status};
   const isSciHere = q.sciId===ME.id || r==='admin';
   const isStaffHere = (g.staffIds||[]).includes(ME.id) || (isStaffRole(r) && userBranches(ME).includes(g.branch));
-  const canPrep = (isSciHere || isStaffHere) && q.status==='accepted';
+  const isAssignee = q.assigneeId===ME.id;
+  const canPrep = (isSciHere || isStaffHere || isAssignee) && q.status==='accepted';
+  const canAssign = q.status==='accepted' && (isSciHere || isAssignee) && subordinatesOf(ME).length>0 && rankOf(ME)>1;
   const canReturn = isSciHere || g.sciId===ME.id || (g.staffIds||[]).includes(ME.id);
   const isUser = g.members.includes(ME.id) || g.advisorId===ME.id || q.requestedBy===ME.id;
   const extMine = L.filter(l=>l.ext&&l.ext.sciId===ME.id);
@@ -174,7 +183,7 @@ function requestView(el, q){
   const nReady=L.filter(l=>prepOf(l)==='ready').length;
   let acts='';
   if(isSciHere&&q.status==='submitted') acts=`<button class="btn" data-q="accept">รับงาน</button><button class="btn g" data-q="forward">ส่งต่อให้นักวิทย์ท่านอื่น</button><button class="btn d" data-q="reject">ไม่อนุมัติ</button>`;
-  if(canPrep) acts=`<button class="btn g" data-q="save">บันทึกข้อมูลรายการ</button><button class="btn o" data-q="schedule" ${nReady?'':'disabled title="ยังไม่มีรายการที่จัดเตรียมเสร็จ"'}>นัดรับรายการที่เลือก (${nReady})</button>${isSciHere?'<button class="btn g" data-q="forward">ส่งต่อ</button>':''}`;
+  if(canPrep) acts=`<button class="btn g" data-q="save">บันทึกข้อมูลรายการ</button><button class="btn o" data-q="schedule" ${nReady?'':'disabled title="ยังไม่มีรายการที่จัดเตรียมเสร็จ"'}>นัดรับรายการที่เลือก (${nReady})</button>${canAssign?'<button class="btn g" data-q="assign">มอบหมายงานต่อ</button>':''}${isSciHere?'<button class="btn g" data-q="forward">ส่งต่อ</button>':''}`;
   if(canReturn&&q.status==='issued'){ acts=(q.form==='consumable'?`<button class="btn g" data-q="saveret">บันทึกจำนวนคืน</button>`:'')+(q.form==='chemical'&&isSciHere?`<button class="btn g" data-q="saveafter">บันทึกปริมาณหลังใช้</button>`:'')+(isBorrowForm(q.form)?`<span class="small muted">คืนของผ่านเมนู "คืนของ" — ใบนี้ปิดเองเมื่อคืนครบทุกรายการ</span>`:`<button class="btn" data-q="close">ปิดงาน</button>`); }
   if((isUser)&&q.status==='submitted') acts+=`<button class="btn d" data-q="cancel">ยกเลิกคำขอ</button>`;
   const total=sum(L,l=>prepOf(l)==='done'?l.cost:Number(defAmt(l)||0));
@@ -184,7 +193,7 @@ function requestView(el, q){
   ${q.note?`<div class="note o"><b>หมายเหตุ:</b> ${esc(q.note)}</div>`:''}
   ${extMine.some(l=>l.ext.status==='requested')?`<div class="card" style="border-color:var(--o300)"><h2>คำขอเบิก/ยืมจาก ${esc(uname(q.sciId))} ถึงคุณ</h2><div class="items">${extMine.filter(l=>l.ext.status==='requested').map(l=>`<div class="item"><div><div class="t">${esc(loanItem(l).name)} ${esc(loanItem(l).size||'')}</div><div class="m">จำนวน ${l.ext.qty} ${esc(unitOf(l))}${l.ext.note?' · '+esc(l.ext.note):''}</div></div><button class="btn sm o" data-la="extreview" data-l="${l.id}">พิจารณา</button></div>`).join('')}</div></div>`:''}
   ${reqHeaderHtml(q,g)}
-  <div class="card"><div class="grid g3">${f.room?`<div><b>ห้องปฏิบัติการ</b><br>${esc(q.room||'-')}</div><div><b>ระหว่างวันที่</b><br>${q.dateFrom?thDate(q.dateFrom):'-'}${q.dateTo?' – '+thDate(q.dateTo):''}</div>`:''}<div><b>นักวิทยาศาสตร์/วิศวกร</b><br>${esc(uname(q.sciId))}</div></div></div>
+  <div class="card"><div class="grid g3">${f.room?`<div><b>ห้องปฏิบัติการ</b><br>${esc(q.room||'-')}</div><div><b>ระหว่างวันที่</b><br>${q.dateFrom?thDate(q.dateFrom):'-'}${q.dateTo?' – '+thDate(q.dateTo):''}</div>`:''}<div><b>นักวิทยาศาสตร์/วิศวกร</b><br>${esc(uname(q.sciId))}</div>${q.assigneeId?`<div><b>ผู้รับมอบหมาย</b><br>${esc(uname(q.assigneeId))} <span class="small muted">${esc(ROLES[user(q.assigneeId).role]||'')}</span>${(q.assignChain||[]).length>1?`<div class="small muted">${q.assignChain.map(a=>esc(uname(a.from))+' → '+esc(uname(a.to))).join(' · ')}</div>`:''}</div>`:''}</div></div>
   <div class="card"><h2>${q.form==='equipment'?'รายการครุภัณฑ์':'รายการ'}</h2>
   ${canPrep?`<p class="small muted" style="margin-top:-6px">จัดเตรียมทีละรายการ — รายการที่เสร็จแล้วนัดรับก่อนได้ รายการที่ยังไม่พร้อมจะค้างไว้จนกว่าจะเสร็จ${isChargeForm(q.form)?' · ใส่ราคา/จำนวนเงินก่อนนัดรับ (หักงบเมื่อผู้ใช้ตรวจรับว่าพร้อมใช้)':''}</p>`:''}
   ${L.some(l=>prepOf(l)==='scheduled')&&isUser?'<div class="note o">มีรายการนัดรับ — เมื่อรับของแล้ว ตรวจสภาพทีละรายการ กด "รับแล้ว พร้อมใช้" หรือ "ชำรุด ขอเปลี่ยน"</div>':''}
@@ -244,6 +253,16 @@ function requestView(el, q){
     else if(a==='reject'){ const why=await promptBox('ไม่อนุมัติใบเบิก','เหตุผล'); if(why===null) return; q.status='rejected'; q.note=why; L.forEach(l=>{ l.status='rejected'; l.prep='rejected'; }); H('ไม่อนุมัติ: '+why); await sendMail(reqUsers(q),`[MSL-Project] ใบเบิก ${q.ref} ไม่ได้รับอนุมัติ`,`เหตุผล: ${why}`); }
     else if(a==='cancel'){ if(!await confirmBox('ยกเลิกคำขอ',`ยกเลิก ${esc(q.ref)}?`,'ยกเลิกคำขอ')) return; q.status='cancelled'; L.forEach(l=>{ l.status='rejected'; l.prep='rejected'; }); H('ยกเลิกคำขอ'); }
     else if(a==='save'){ H('บันทึกข้อมูลรายการ'); }
+    else if(a==='assign'){ const subs=subordinatesOf(ME);
+      const grp=[['scistaff','พนักงานวิทยาศาสตร์'],['staff','พนักงานห้องทดลอง']].map(([k,lab])=>[lab,subs.filter(u=>rankOf(u)===RANK[k])]).filter(x=>x[1].length);
+      const m=modal('มอบหมายงานจัดเตรียม',`<p style="margin-top:0">${esc(q.ref)} · ${esc(f.short)} · ${L.length} รายการ</p><p class="small muted">มอบหมายได้ตามลำดับขั้น: นักวิทยาศาสตร์ → พนักงานวิทยาศาสตร์ → พนักงานห้องทดลอง</p>
+        <div class="f"><label>มอบหมายให้ *</label><select id="to">${grp.map(([lab,us])=>`<optgroup label="${lab}">${us.map(u=>`<option value="${u.id}">${esc(u.name)}${unitLabel(u)?' — '+esc(unitLabel(u)):''}</option>`).join('')}</optgroup>`).join('')}</select></div>
+        <div class="f"><label>รายละเอียดงาน / หมายเหตุ</label><input type="text" id="why" placeholder="เช่น เตรียมให้ครบก่อนบ่ายสอง"></div>`,{foot:`<button class="btn" data-ok>มอบหมาย</button>`});
+      $('[data-ok]',m.el).onclick=async()=>{ const to=$('#to',m.el).value; if(!to){ toast('เลือกผู้รับมอบหมาย'); return; } const why=$('#why',m.el).value.trim();
+        q.assignChain=(q.assignChain||[]).concat({from:ME.id,to,at:nowIso(),note:why}); q.assigneeId=to; H(`มอบหมายงานให้ ${uname(to)} (${ROLES[user(to).role]})${why?' — '+why:''}`);
+        await sendMail([to],`[MSL-Project] มอบหมายงานจัดเตรียม ${q.ref}`,`${f.short} · กลุ่ม ${g.code}
+มอบหมายโดย ${ME.name}${why?'\nรายละเอียด: '+why:''}\nรายการ:\n${L.map((l,i)=>`${i+1}. ${loanItem(l).name} ${loanItem(l).size||''} จำนวน ${l.qty} ${unitOf(l)}`).join('\n')}`,'#/loans/r/'+q.id);
+        m.close(); await saveAll('มอบหมายแล้ว'); }; return; }
     else if(a==='schedule'){ const sel=$$('[data-sel]').filter(c=>c.checked).map(c=>L.find(x=>x.id===c.dataset.sel)); if(!sel.length){ toast('เลือกรายการที่จะนัดรับ'); return; }
       const d0=new Date(Date.now()+864e5); const dv=d0.toISOString().slice(0,10);
       const m=modal('นัดรับของ',`<p style="margin-top:0">${sel.length} รายการ: ${sel.map(l=>esc(loanItem(l).name)).join(', ')}</p><div class="grid g3"><div class="f"><label>วันที่</label><input id="pd" type="date" value="${dv}"></div><div class="f"><label>เวลา</label><input id="pt" type="time" value="10:00"></div><div class="f"><label>สถานที่</label><input id="pp" type="text" value="${esc(q.room||'')}"></div></div>`,{foot:`<button class="btn o" data-ok>ยืนยันนัดรับ และแจ้งผู้ใช้</button>`});

@@ -290,7 +290,7 @@ function nav(){
 }
 function badgeFor(k){
   if(k==='claims'&&myRole()==='sci'){ const n=DB.claims.filter(c=>{const g=group(c.groupId);return g&&g.sciId===ME.id&&['submitted','fin_returned'].includes(c.status);}).length; return n?`<span class="badge">${n}</span>`:''; }
-  if(k==='loans'&&(myRole()==='sci')){ const n=(DB.requests||[]).filter(q=>q.sciId===ME.id&&['submitted','accepted'].includes(q.status)).length; return n?`<span class="badge">${n}</span>`:''; }
+  if(k==='loans'){ const n=(DB.requests||[]).filter(q=>['submitted','accepted'].includes(q.status)&&((myRole()==='sci'&&q.sciId===ME.id&&(!q.assigneeId||q.status==='submitted'))||q.assigneeId===ME.id)).length; return n?`<span class="badge">${n}</span>`:''; }
   if(k==='returns'){ const n=(DB.returns||[]).filter(x=>x.status==='submitted'&&x.checkers&&x.checkers.includes(ME.id)).length; return n?`<span class="badge">${n}</span>`:''; }
   if(k==='training'){ const n=(DB.trainings||[]).filter(t=>(t.sciId===ME.id&&['submitted','selected'].includes(t.status))||(t.status==='proposed'&&(t.requestedBy===ME.id||(group(t.groupId)||{members:[]}).members.includes(ME.id)))).length; return n?`<span class="badge">${n}</span>`:''; }
   if(k==='users'&&myRole()==='admin'){ const n=DB.profileReqs.filter(p=>p.status==='pending').length; return n?`<span class="badge">${n}</span>`:''; }
