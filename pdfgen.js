@@ -167,6 +167,7 @@ const PDFGEN = {
     const splitAmt=n=>{ const [b,s]=(Math.round(n*100)/100).toFixed(2).split('.'); return [Number(b).toLocaleString('th-TH'),s]; };
     for(const pg of pages){
       const [pp]=await out.copyPages(tpl,[0]); out.addPage(pp); D.page=pp; const sz=pp.getSize(); D.W=sz.width; D.H=sz.height;
+      await D.text('มหาวิทยาลัยวลัยลักษณ์', (403+538)/2, 161.5, {size:11, align:'center', maxW:132});
       await D.text(thDate(c.createdAt), (423+531)/2, 181.5, {size:11, align:'center'});
       let r=0, total=0;
       for(const {it,lines} of pg.items){
