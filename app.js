@@ -294,8 +294,7 @@ function renderLogin(){
   }</div></div>` : '';
   $('#app').innerHTML = `<div class="login">
     <section class="art"><div><div class="row"><img src="icons/icon.svg" alt="" style="width:56px;height:56px;border-radius:14px;background:#fff"><b style="font-size:22px">MSL-Project</b></div>
-      <h1 style="margin-top:26px">ระบบบริหารจัดการ<br>รายวิชาโครงงาน</h1><p>ฝ่ายห้องปฏิบัติการวิทยาศาสตร์การแพทย์<br>ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี มหาวิทยาลัยวลัยลักษณ์</p>
-      <img class="hero" src="img/hero.svg" alt="" onerror="this.remove()"></div>
+      <h1 style="margin-top:26px">ระบบบริหารจัดการ<br>รายวิชาโครงงาน</h1><p>ฝ่ายห้องปฏิบัติการวิทยาศาสตร์การแพทย์<br>ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี มหาวิทยาลัยวลัยลักษณ์</p></div>
       <small>ยืม-คืนวัสดุ · เบิกสารเคมี · งบโครงงาน · เงินสดย่อย</small></section>
     <section class="form"><h2>เข้าสู่ระบบ</h2>
       <form id="lf"><div class="f"><label for="le">อีเมล / รหัสนักศึกษา</label><input id="le" type="text" autocomplete="username" required></div>
