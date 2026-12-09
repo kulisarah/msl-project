@@ -1,7 +1,7 @@
 /* MSL-Project — ใบแจ้งความต้องการและขอเบิก/ยืม (CSE-LAB-FM-13) */
 'use strict';
 const FORMS = {
-  consumable:{title:'ใบแจ้งความต้องการและขอเบิกวัสดุสิ้นเปลือง', short:'เบิกวัสดุสิ้นเปลือง', type:'วัสดุสิ้นเปลือง', room:true, code:'CON'},
+  consumable:{title:'ใบแจ้งความต้องการและขอเบิกวัสดุสิ้นเปลือง', short:'เบิกวัสดุสิ้นเปลือง', type:'วัสดุสิ้นเปลือง', room:false, code:'CON'},
   chemical:{title:'ใบแจ้งความต้องการและขอเบิกสารเคมี/ชุดทดสอบ', short:'เบิกสารเคมี/ชุดทดสอบ', type:'สารเคมี', room:false, code:'CHE'},
   material:{title:'ใบแจ้งความต้องการและขอยืม-คืน วัสดุ อุปกรณ์', short:'ยืม-คืน วัสดุ อุปกรณ์', type:'วัสดุถาวร', room:false, code:'MAT'},
   equipment:{title:'ใบแจ้งความต้องการและขอยืม-คืนครุภัณฑ์', short:'ยืม-คืนครุภัณฑ์', type:'ครุภัณฑ์', room:true, code:'EQP'}
@@ -91,10 +91,10 @@ function requestNew(el, formKey){
     ${staffMode?`<div class="f" style="max-width:420px"><label>ผู้เบิก (นักศึกษาในกลุ่ม)</label><select id="by">${g.members.map(id=>`<option value="${id}" ${id===by?'selected':''}>${esc(uname(id))}</option>`).join('')}</select></div>`:''}
     ${gs.length>1||staffMode?`<div class="f" style="max-width:420px;margin-top:8px"><label>กลุ่มโครงงานที่เบิก</label><select id="grp">${gs.map(x=>`<option value="${x.id}" ${x.id===g.id?'selected':''}>${esc(x.code)} — ${esc(x.title)}</option>`).join('')}</select></div>`:''}
     ${reqHeaderHtml(q,g)}
-    <div class="card"><div class="grid g3">
+    <div class="card">${f.room?`<div class="grid g3">
       <div class="f"><label>มีความประสงค์ขอใช้ห้องปฏิบัติการ</label><input type="text" id="room" value="${esc(room)}" placeholder="เช่น ห้องปฏิบัติการเภสัชเคมี"></div>
       <div class="f"><label>ระหว่างวันที่</label><input type="date" id="d1" value="${esc(d1)}"></div>
-      <div class="f"><label>ถึงวันที่</label><input type="date" id="d2" value="${esc(d2)}"></div></div>
+      <div class="f"><label>ถึงวันที่</label><input type="date" id="d2" value="${esc(d2)}"></div></div>`:''}
       <div class="f" style="max-width:560px"><label>นักวิทยาศาสตร์/วิศวกร (ผู้รับคำขอ)</label><select id="sci">${scis().map(u=>`<option value="${u.id}" ${u.id===sciId?'selected':''}>${esc(u.name)}${unitLabel(u)?' — '+esc(unitLabel(u)):''}${u.id===g.sciId?' (ผู้ดูแลกลุ่ม)':''}</option>`).join('')}</select></div></div>
     <div class="card"><h2>${formKey==='chemical'?'รายการสารเคมี / ชุดทดสอบ':formKey==='equipment'?'รายการครุภัณฑ์':'รายการ'}</h2>
     <p class="small muted" style="margin-top:-6px">พิมพ์ชื่อแล้วเลือกจากคลังของนักวิทย์ได้ ถ้าไม่มีในคลังพิมพ์เองได้เลย${formKey==='chemical'?' · ระบุปริมาณและหน่วย (ของเหลว ml/L · ของแข็ง mg/g/kg)':''}</p>
@@ -106,7 +106,7 @@ function requestNew(el, formKey){
     const gsel=$('#grp'); if(gsel) gsel.onchange=()=>{ g=group(gsel.value); if(!(staffMode&&myRole()==='sci')) sciId=g.sciId; by=g.members[0]; draw(); };
     const bysel=$('#by'); if(bysel) bysel.onchange=()=>{ by=bysel.value; };
     $('#sci').onchange=e=>{ sciId=e.target.value; rows.forEach(r=>r.itemId=''); draw(); };
-    $('#room').oninput=e=>room=e.target.value; $('#d1').oninput=e=>d1=e.target.value; $('#d2').oninput=e=>d2=e.target.value;
+    if($('#room')){ $('#room').oninput=e=>room=e.target.value; $('#d1').oninput=e=>d1=e.target.value; $('#d2').oninput=e=>d2=e.target.value; } else { d1=''; d2=''; }
     $$('[data-r]').forEach(inp=>inp.onchange=()=>{ const r=rows[inp.dataset.i], k=inp.dataset.r; r[k]=k==='qty'?Number(inp.value)||0:inp.value.trim();
       if(k==='name'){ const [n,sz]=r.name.split(' | '); const x=its.find(x=>x.name===n.trim()&&(!sz||x.size===sz.trim())); if(x){ r.name=x.name; r.size=x.size; r.unit=x.unit; r.itemId=x.id; } else r.itemId=''; draw(); } });
     $$('[data-del]').forEach(b=>b.onclick=()=>{ rows.splice(Number(b.dataset.del),1); if(!rows.length) rows.push({name:'',size:'',qty:1,unit:'',note:'',itemId:''}); draw(); });
@@ -117,7 +117,7 @@ function requestNew(el, formKey){
       if(good.some(r=>!(r.qty>0))){ toast('ใส่จำนวน/ปริมาณให้ครบทุกรายการ'); return; }
       if(f.room&&!room.trim()){ toast('ระบุห้องปฏิบัติการที่ขอใช้'); $('#room').focus(); return; }
       const p=periodOf(); const key=`RQ-${g.branch}-${p.fy}`; const n=await Store.nextSeq(key);
-      const q={id:uid('rq'),ref:`${key}-${String(n).padStart(4,'0')}`,groupId:g.id,form:formKey,sciId,requestedBy:staffMode?by:ME.id,createdBy:ME.id,paper:staffMode||undefined,room:room.trim(),dateFrom:d1,dateTo:d2,status:staffMode?'accepted':'submitted',createdAt:nowIso(),history:[{at:nowIso(),by:ME.id,a:staffMode?'บันทึกแทนจากใบเบิกกระดาษ ('+good.length+' รายการ) — เริ่มจัดเตรียม':'ส่งคำขอ ('+good.length+' รายการ)'}]};
+      const q={id:uid('rq'),ref:`${key}-${String(n).padStart(4,'0')}`,groupId:g.id,form:formKey,sciId,requestedBy:staffMode?by:ME.id,createdBy:ME.id,paper:staffMode||undefined,room:f.room?room.trim():'',dateFrom:f.room?d1:'',dateTo:f.room?d2:'',status:staffMode?'accepted':'submitted',createdAt:nowIso(),history:[{at:nowIso(),by:ME.id,a:staffMode?'บันทึกแทนจากใบเบิกกระดาษ ('+good.length+' รายการ) — เริ่มจัดเตรียม':'ส่งคำขอ ('+good.length+' รายการ)'}]};
       await Store.put('requests',q);
       if(sciId!==ME.id) await sendMail([sciId],`[MSL-Project] ใบเบิกใหม่ ${q.ref} — ${f.short}`,`กลุ่ม ${g.code} · ${g.title}
 ผู้เบิก ${uname(q.requestedBy)} (${good.length} รายการ)${q.dateFrom?'\nใช้ระหว่าง '+thDate(q.dateFrom)+(q.dateTo?' – '+thDate(q.dateTo):''):''}${q.room?'\nห้อง '+q.room:''}
@@ -167,7 +167,7 @@ function requestView(el, q){
       else if(p==='ready') act=`<label class="check" style="margin:0"><input type="checkbox" data-sel="${l.id}" checked> เลือกนัดรับ</label> <button class="btn sm g" data-la="unready" data-l="${l.id}">ยกเลิก</button>`;
     }
     if(p==='scheduled'){ act=`<div class="small">นัดรับ <b>${thDateTime(l.pickupAt)}</b>${l.pickupPlace?' · '+esc(l.pickupPlace):''}</div>`+((isUser&&!['sci','scistaff','staff','admin'].includes(r))?`<div class="row" style="gap:4px;margin-top:4px"><button class="btn sm" data-la="ok" data-l="${l.id}">รับแล้ว พร้อมใช้</button><button class="btn sm d" data-la="bad" data-l="${l.id}">ชำรุด ขอเปลี่ยน</button></div>`:'<div class="small muted">รอผู้ใช้งานตรวจรับในระบบ</div>'); }
-    if(p==='done'&&isBorrowForm(q.form)) act=lineStatus(l,canReturn);
+    if(p==='done'&&isBorrowForm(q.form)) act=borrowStatusHtml(l);
     if(l.replaceNote&&(p==='replace'||p==='pending')) act=`<div class="small" style="color:var(--bad)">ชำรุด: ${esc(l.replaceNote)}</div>`+act;
     return `<tr><td>${i+1}</td><td>${esc(it.name)}${it.custom?' <span class="chip warn">พิมพ์เอง</span>':''}${l.lineNote?`<div class="small muted">${esc(l.lineNote)}</div>`:''}</td>${q.form==='equipment'?'':`<td>${esc(it.size||'')}</td>`}<td class="num">${l.qty} ${esc(unitOf(l))}</td>${extra}<td><span class="chip ${ps.c}">${ps.t}</span></td><td>${act}</td></tr>`; }).join('');
   const head=`<th>#</th><th>${q.form==='chemical'?'ชื่อสารเคมี / ชุดทดสอบ':'รายการ'}</th>${q.form==='equipment'?'':'<th>ขนาด</th>'}<th class="num">${isBorrowForm(q.form)?'ยืม':q.form==='chemical'?'ปริมาณ':'เบิก'}</th>${q.form==='chemical'?'<th>สูตรเคมี</th><th>ก่อน</th><th>หลัง</th>':''}${q.form==='equipment'?'<th>Barcode</th><th>สภาวะการใช้งาน</th>':''}${isChargeForm(q.form)?'<th class="num">ราคา/หน่วย</th><th class="num">จำนวนเงิน</th>':''}${q.form==='consumable'?'<th class="num">คืน</th>':''}<th>สถานะ</th><th></th>`;
@@ -175,7 +175,7 @@ function requestView(el, q){
   let acts='';
   if(isSciHere&&q.status==='submitted') acts=`<button class="btn" data-q="accept">รับงาน</button><button class="btn g" data-q="forward">ส่งต่อให้นักวิทย์ท่านอื่น</button><button class="btn d" data-q="reject">ไม่อนุมัติ</button>`;
   if(canPrep) acts=`<button class="btn g" data-q="save">บันทึกข้อมูลรายการ</button><button class="btn o" data-q="schedule" ${nReady?'':'disabled title="ยังไม่มีรายการที่จัดเตรียมเสร็จ"'}>นัดรับรายการที่เลือก (${nReady})</button>${isSciHere?'<button class="btn g" data-q="forward">ส่งต่อ</button>':''}`;
-  if(canReturn&&q.status==='issued'){ acts=(q.form==='consumable'?`<button class="btn g" data-q="saveret">บันทึกจำนวนคืน</button>`:'')+(q.form==='chemical'&&isSciHere?`<button class="btn g" data-q="saveafter">บันทึกปริมาณหลังใช้</button>`:'')+`<button class="btn" data-q="close" ${L.some(l=>l.status==='issued')?'disabled title="ยังมีของที่ยังไม่คืน"':''}>ปิดงาน</button>`; }
+  if(canReturn&&q.status==='issued'){ acts=(q.form==='consumable'?`<button class="btn g" data-q="saveret">บันทึกจำนวนคืน</button>`:'')+(q.form==='chemical'&&isSciHere?`<button class="btn g" data-q="saveafter">บันทึกปริมาณหลังใช้</button>`:'')+(isBorrowForm(q.form)?`<span class="small muted">คืนของผ่านเมนู "คืนของ" — ใบนี้ปิดเองเมื่อคืนครบทุกรายการ</span>`:`<button class="btn" data-q="close">ปิดงาน</button>`); }
   if((isUser)&&q.status==='submitted') acts+=`<button class="btn d" data-q="cancel">ยกเลิกคำขอ</button>`;
   const total=sum(L,l=>prepOf(l)==='done'?l.cost:Number(defAmt(l)||0));
   el.innerHTML=`<a href="#/loans" class="small">← ใบเบิก / ยืม-คืน</a>
@@ -184,7 +184,7 @@ function requestView(el, q){
   ${q.note?`<div class="note o"><b>หมายเหตุ:</b> ${esc(q.note)}</div>`:''}
   ${extMine.some(l=>l.ext.status==='requested')?`<div class="card" style="border-color:var(--o300)"><h2>คำขอเบิก/ยืมจาก ${esc(uname(q.sciId))} ถึงคุณ</h2><div class="items">${extMine.filter(l=>l.ext.status==='requested').map(l=>`<div class="item"><div><div class="t">${esc(loanItem(l).name)} ${esc(loanItem(l).size||'')}</div><div class="m">จำนวน ${l.ext.qty} ${esc(unitOf(l))}${l.ext.note?' · '+esc(l.ext.note):''}</div></div><button class="btn sm o" data-la="extreview" data-l="${l.id}">พิจารณา</button></div>`).join('')}</div></div>`:''}
   ${reqHeaderHtml(q,g)}
-  <div class="card"><div class="grid g3"><div><b>ห้องปฏิบัติการ</b><br>${esc(q.room||'-')}</div><div><b>ระหว่างวันที่</b><br>${q.dateFrom?thDate(q.dateFrom):'-'}${q.dateTo?' – '+thDate(q.dateTo):''}</div><div><b>นักวิทยาศาสตร์/วิศวกร</b><br>${esc(uname(q.sciId))}</div></div></div>
+  <div class="card"><div class="grid g3">${f.room?`<div><b>ห้องปฏิบัติการ</b><br>${esc(q.room||'-')}</div><div><b>ระหว่างวันที่</b><br>${q.dateFrom?thDate(q.dateFrom):'-'}${q.dateTo?' – '+thDate(q.dateTo):''}</div>`:''}<div><b>นักวิทยาศาสตร์/วิศวกร</b><br>${esc(uname(q.sciId))}</div></div></div>
   <div class="card"><h2>${q.form==='equipment'?'รายการครุภัณฑ์':'รายการ'}</h2>
   ${canPrep?`<p class="small muted" style="margin-top:-6px">จัดเตรียมทีละรายการ — รายการที่เสร็จแล้วนัดรับก่อนได้ รายการที่ยังไม่พร้อมจะค้างไว้จนกว่าจะเสร็จ${isChargeForm(q.form)?' · ใส่ราคา/จำนวนเงินก่อนนัดรับ (หักงบเมื่อผู้ใช้ตรวจรับว่าพร้อมใช้)':''}</p>`:''}
   ${L.some(l=>prepOf(l)==='scheduled')&&isUser?'<div class="note o">มีรายการนัดรับ — เมื่อรับของแล้ว ตรวจสภาพทีละรายการ กด "รับแล้ว พร้อมใช้" หรือ "ชำรุด ขอเปลี่ยน"</div>':''}

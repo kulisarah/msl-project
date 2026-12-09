@@ -179,20 +179,20 @@ function seed(){
       approvedAmount:null,transferredAmount:0,checks:[true,true,false,true,true],
       history:[{at:ago(2),by:'s6',a:'ยื่นเบิก'}]}
   ];
-  return {settings:S, users:U, groups:G, items:I, loans:L, claims:C, requests:[], trainings:[], notifs:[], mail:[], profileReqs:[], docs:[
+  return {settings:S, users:U, groups:G, items:I, loans:L, claims:C, requests:[], trainings:[], notifs:[], returns:[], mail:[], profileReqs:[], docs:[
     {id:'d1',name:'ใบรับรองแทนใบเสร็จรับเงิน (ตัวอย่าง — รอไฟล์จริง)',url:'',note:'Admin อัปโหลดไฟล์ได้ที่หน้านี้'}
   ], seq:{}, meta:{createdAt:nowIso(), version:CFG.VERSION}};
 }
 
 /* ---------- data store ---------- */
-function migrate(){ if(!DB.notifs){ DB.notifs=[]; } if(!DB.requests){ DB.requests=[]; } if(!DB.trainings){ DB.trainings=[]; } if(!DB.settings.bookingUrl){ DB.settings.bookingUrl='https://cseweb.wu.ac.th/equipment_database_cse/'; } if(window.ensureRequests) ensureRequests(); if(!DB.settings.years){ DB.settings.years=[{year:2569,open:true}]; Store.persist(); } DB.settings.forms=DB.settings.forms||{}; if(!DB.settings.forms.cert){ DB.settings.forms.cert='forms/cert-receipt.pdf'; Store.persist(); } const ck=DB.settings.checklist||[]; if(!ck.some(t=>t.includes('Reuse'))){ DB.settings.checklist=seed().settings.checklist; Store.persist(); } }
+function migrate(){ if(!DB.notifs){ DB.notifs=[]; } if(!DB.returns){ DB.returns=[]; } if(!DB.requests){ DB.requests=[]; } if(!DB.trainings){ DB.trainings=[]; } if(!DB.settings.bookingUrl){ DB.settings.bookingUrl='https://cseweb.wu.ac.th/equipment_database_cse/'; } if(window.ensureRequests) ensureRequests(); if(!DB.settings.years){ DB.settings.years=[{year:2569,open:true}]; Store.persist(); } DB.settings.forms=DB.settings.forms||{}; if(!DB.settings.forms.cert){ DB.settings.forms.cert='forms/cert-receipt.pdf'; Store.persist(); } const ck=DB.settings.checklist||[]; if(!ck.some(t=>t.includes('Reuse'))){ DB.settings.checklist=seed().settings.checklist; Store.persist(); } }
 let DB = null, ME = null;
 const Store = {
   async load(){
     if(DEMO){ try{ DB = JSON.parse(localStorage.getItem(LS_DB)); }catch(e){} if(!DB||!DB.settings){ DB = seed(); this.persist(); } migrate(); return; }
     const tok=(JSON.parse(localStorage.getItem(LS_SES)||'{}')).token;
-    if(!tok){ DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],trainings:[],notifs:[],seq:{},meta:{}}; return; }
-    try{ const r = await api('load',{}); DB = r.db; }catch(e){ localStorage.removeItem(LS_SES); DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],trainings:[],notifs:[],seq:{},meta:{}}; }
+    if(!tok){ DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],trainings:[],notifs:[],returns:[],seq:{},meta:{}}; return; }
+    try{ const r = await api('load',{}); DB = r.db; }catch(e){ localStorage.removeItem(LS_SES); DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],trainings:[],notifs:[],returns:[],seq:{},meta:{}}; }
   },
   persist(){ if(DEMO){ try{ localStorage.setItem(LS_DB, JSON.stringify(DB)); }catch(e){ toast('พื้นที่เก็บข้อมูลในเครื่องเต็ม'); } } },
   async put(table,row){ const arr=DB[table]; const i=arr.findIndex(x=>x.id===row.id); if(i>=0) arr[i]=row; else arr.push(row); this.persist(); if(!DEMO) await api('put',{table,row}); return row; },
@@ -226,7 +226,7 @@ function budget(g){
   const L = DB.loans.filter(l=>l.groupId===g.id);
   const mat = sum(L.filter(l=>l.status==='dispensed'&&loanItem(l).type!=='สารเคมี'), l=>l.cost);
   const chem = sum(L.filter(l=>l.status==='dispensed'&&loanItem(l).type==='สารเคมี'), l=>l.cost);
-  const dmg = sum(L.filter(l=>['damaged','lost','failed'].includes(l.status)), l=>l.cost);
+  const dmg = sum(L.filter(l=>['damaged','lost','failed'].includes(l.status)||(l.status==='issued'&&(l.retDmg||l.retLost))), l=>l.cost);
   const C = DB.claims.filter(c=>c.groupId===g.id);
   const bills = sum(C.filter(c=>c.status==='transferred'), c=>c.transferredAmount);
   const pending = sum(C.filter(c=>!['transferred','cancelled'].includes(c.status)), c=>c.approvedAmount!=null&&c.status==='approved'?c.approvedAmount:claimTotal(c));
@@ -280,6 +280,7 @@ function nav(){
   if(r!=='exec') items.push(['loans', r==='student'?'ยืม-เบิกของ':'ยืม-คืน','flask']);
   if(r==='sci'||r==='admin') items.push(['store','คลังของฉัน','box']);
   if(!isStaffRole(r)) items.push(['claims','เงินสดย่อย','receipt']);
+  if(r!=='exec') items.push(['returns','คืนของ','up']);
   if(r!=='exec') items.push(['training','นัดสอนเครื่องมือ','cal']);
   if(r!=='student') items.push(['groups','กลุ่มโครงงาน','users']);
   if(['admin','exec','head','sci'].includes(r)) items.push(['reports','รายงานงบ','chart']);
@@ -290,6 +291,7 @@ function nav(){
 function badgeFor(k){
   if(k==='claims'&&myRole()==='sci'){ const n=DB.claims.filter(c=>{const g=group(c.groupId);return g&&g.sciId===ME.id&&['submitted','fin_returned'].includes(c.status);}).length; return n?`<span class="badge">${n}</span>`:''; }
   if(k==='loans'&&(myRole()==='sci')){ const n=(DB.requests||[]).filter(q=>q.sciId===ME.id&&['submitted','accepted'].includes(q.status)).length; return n?`<span class="badge">${n}</span>`:''; }
+  if(k==='returns'){ const n=(DB.returns||[]).filter(x=>x.status==='submitted'&&x.checkers&&x.checkers.includes(ME.id)).length; return n?`<span class="badge">${n}</span>`:''; }
   if(k==='training'){ const n=(DB.trainings||[]).filter(t=>(t.sciId===ME.id&&['submitted','selected'].includes(t.status))||(t.status==='proposed'&&(t.requestedBy===ME.id||(group(t.groupId)||{members:[]}).members.includes(ME.id)))).length; return n?`<span class="badge">${n}</span>`:''; }
   if(k==='users'&&myRole()==='admin'){ const n=DB.profileReqs.filter(p=>p.status==='pending').length; return n?`<span class="badge">${n}</span>`:''; }
   return '';
@@ -431,7 +433,7 @@ function loanTable(L, approveMode){
     let acts='';
     const rq=(DB.requests||[]).find(q=>q.id===l.reqId);
     if(l.status==='requested') acts=rq?`<a class="btn sm g" href="#/loans/r/${rq.id}">เปิดใบเบิก</a>`:'';
-    else if(l.status==='issued'&&isCheck) acts=`<button class="btn sm" data-loan="${l.id}" data-a="return">รับคืน</button> <button class="btn sm g" data-loan="${l.id}" data-a="damaged">ชำรุด</button> <button class="btn sm g" data-loan="${l.id}" data-a="lost">สูญหาย</button>`;
+    else if(l.status==='issued') acts=`<a class="btn sm g" href="#/returns">คืนของ (ค้าง ${outstandingQty(l)})</a>`;
     else if(l.status==='dispensed'&&it.type==='วัสดุสิ้นเปลือง'&&isCheck) acts=`<button class="btn sm g" data-loan="${l.id}" data-a="failed">แจ้งเสีย</button>`;
     else if(['damaged','lost'].includes(l.status)&&isCheck) acts=`<button class="btn sm g" data-loan="${l.id}" data-a="buyback">ซื้อคืนแล้ว</button>`;
     const rqx=(DB.requests||[]).find(q=>q.id===l.reqId); return `<tr><td>${thDate(l.at)}${rqx?`<div class="small"><a href="#/loans/r/${rqx.id}">${esc(rqx.ref)}</a></div>`:''}</td><td>${esc(g.code||'-')}</td><td>${esc(it.name)} <span class="muted small">${esc(it.size||'')}</span>${it.custom?' <span class="chip warn">พิมพ์เอง</span>':''}${l.custom&&l.custom.note?`<div class="small muted">หมายเหตุ: ${esc(l.custom.note)}</div>`:''}${l.note?`<div class="small muted">${esc(l.note)}</div>`:''}</td><td>${esc(it.type)}</td><td class="num">${l.qty} ${esc(it.unit)}</td><td>${esc(uname(l.owner))}</td><td><span class="chip ${s.c||''}">${s.t}</span></td><td class="num">${l.cost?money(l.cost):'-'}</td><td class="act">${acts}</td></tr>`; }).join('')}</tbody></table></div>`;

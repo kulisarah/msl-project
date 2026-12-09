@@ -48,10 +48,10 @@ PDFGEN.request = async function(q){
   } else {
     cols=[['ลำดับที่',36],['รายการ',170],['ขนาด',62],['ยืม',42],['คืน',42],['ชำรุด/\nสูญหาย',58],['หมายเหตุ',99]];
     groupHdr={from:3,to:5,t:'จำนวน'};
-    rows=L.map((l,i)=>[i+1,nm(l),loanItem(l).size||'',`${l.qty} ${unitOf(l)}`.trim(),['returned','boughtback'].includes(l.status)?String(l.qty):'',['damaged','lost'].includes(l.status)?String(l.qty):'',l.lineNote||'']);
+    rows=L.map((l,i)=>[i+1,nm(l),loanItem(l).size||'',`${l.qty} ${unitOf(l)}`.trim(),l.retOk?String(l.retOk):(['returned','boughtback'].includes(l.status)&&l.retOk==null?String(l.qty):''),((l.retDmg||0)+(l.retLost||0))?String((l.retDmg||0)+(l.retLost||0)):(['damaged','lost'].includes(l.status)&&l.retDmg==null?String(l.qty):''),l.lineNote||'']);
   }
   const tw0=cols.reduce((a,c)=>a+c[1],0), x0=Lm+(W-tw0)/2, xs=[]; { let x=x0; for(const c of cols){ xs.push(x); x+=c[1]; } }
-  const drawHeader=async()=>{ const hh=36;
+  const drawHeader=async()=>{ const hh=groupHdr?44:36;
     for(let k=0;k<cols.length;k++){ const [t,w]=cols[k];
       if(groupHdr&&k>=groupHdr.from&&k<=groupHdr.to){
         if(k===groupHdr.from){ const gw=cols.slice(groupHdr.from,groupHdr.to+1).reduce((a,c)=>a+c[1],0); rect(D,xs[k],y,gw,hh/2,GREY); await cellText(D,groupHdr.t,xs[k],y,gw,hh/2,{bold:true,size:11}); }
