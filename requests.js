@@ -42,7 +42,7 @@ PAGES.loans = (el, args) => {
   if(args[0]==='new') return requestNew(el, args[1]);
   if(args[0]==='r') return requestView(el, reqOf(args[1]));
   const r=myRole(); const gids=myGroups().map(g=>g.id);
-  const extFor=q=>reqLines(q).some(l=>l.ext&&l.ext.sciId===ME.id); let Q=(DB.requests||[]).filter(q=>gids.includes(q.groupId) || q.sciId===ME.id || q.assigneeId===ME.id || extFor(q) || r==='admin' || (isStaffRole(r)&&userBranches(ME).includes((group(q.groupId)||{}).branch)));
+  const extFor=q=>reqLines(q).some(l=>l.ext&&l.ext.sciId===ME.id); let Q=(DB.requests||[]).filter(q=>brOkG(q.groupId)).filter(q=>gids.includes(q.groupId) || q.sciId===ME.id || q.assigneeId===ME.id || extFor(q) || r==='admin' || (isStaffRole(r)&&userBranches(ME).includes((group(q.groupId)||{}).branch)));
   const act=q=>['submitted','accepted','issued'].includes(q.status);
   const mine = Q.filter(q=>act(q)&&((r==='sci'&&q.sciId===ME.id&&!q.assigneeId)||q.assigneeId===ME.id||(r==='sci'&&q.sciId===ME.id&&q.status==='submitted')));
   const extReq = r==='sci' ? Q.filter(q=>reqLines(q).some(l=>l.ext&&l.ext.sciId===ME.id&&l.ext.status==='requested')) : [];

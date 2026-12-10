@@ -215,6 +215,17 @@ const item = id => DB.items.find(x=>x.id===id) || {name:'(รายการถ�
 const group = id => DB.groups.find(g=>g.id===id);
 /* item for a loan line: store item, or the user's own typed item (custom) */
 function loanItem(l){ if(l.itemId){ const x=DB.items.find(i=>i.id===l.itemId); if(x) return x; } const c=l.custom||{}; return {name:c.name||'(ไม่ระบุ)',size:c.size||'',unit:c.unit||'',type:c.type||'ยังไม่ระบุประเภท',price:Number(c.price)||0,owner:l.owner,custom:true}; }
+/* ---------- branch filter (สำหรับผู้ที่เกี่ยวข้องมากกว่า 1 สาขา) ---------- */
+function myBranches(){ if(!ME) return []; const r=myRole();
+  if(['admin','exec','head'].includes(r)) return Object.keys(BRANCHES);
+  const s=new Set(myGroups().map(g=>g.branch)); if(r!=='student'&&r!=='advisor') userBranches(ME).forEach(b=>s.add(b));
+  return Object.keys(BRANCHES).filter(b=>s.has(b)); }
+function curBr(){ let v='all'; try{ v=localStorage.getItem('msl_brf')||'all'; }catch(e){} return myBranches().includes(v)?v:'all'; }
+const brOk = br => { const c=curBr(); return c==='all'||br===c; };
+const brOkG = gid => brOk((group(gid)||{}).branch);
+function myGroupsF(){ return myGroups().filter(g=>brOk(g.branch)); }
+function brFilterBar(){ const bs=myBranches(); if(bs.length<2) return ''; const c=curBr();
+  return `<div class="brf"><span class="small muted">กรองตามสาขา</span><div class="tabs" style="margin:0">${[['all','ทุกสาขา'],...bs.map(b=>[b,BRANCHES[b]])].map(([k,t])=>`<button data-brf="${k}" class="${c===k?'on':''}">${esc(t)}</button>`).join('')}</div></div>`; }
 function myGroups(){
   if(!ME) return [];
   if(['admin','exec','head'].includes(myRole())) return DB.groups;
@@ -332,7 +343,10 @@ function render(){
   $('[data-more]').onclick=more; $('[data-more2]').onclick=e=>{e.preventDefault();more();};
   if(DEMO){ $('[data-switch]').onclick=()=>{ setSession(null); render(); }; $('[data-reset]').onclick=async()=>{ if(await confirmBox('ล้างข้อมูลทดลอง','ข้อมูลทดลองทั้งหมดในเครื่องนี้จะถูกรีเซ็ตเป็นค่าเริ่มต้น','ล้างข้อมูล')){ DB=seed(); Store.persist(); setSession(null); render(); toast('รีเซ็ตข้อมูลทดลองแล้ว'); } }; }
   const el=$('#page'); const parts=location.hash.slice(2).split('/');
-  try{ (PAGES[cur]||PAGES.home)(el, parts.slice(1)); }catch(e){ console.error(e); el.innerHTML=`<div class="card">เกิดข้อผิดพลาด: ${esc(e.message)}</div>`; }
+  try{ (PAGES[cur]||PAGES.home)(el, parts.slice(1));
+    if(['home','groups','reports','loans','claims','returns','training'].includes(cur||'home')&&!parts.slice(1).filter(Boolean).length){ const bar=brFilterBar(); if(bar){ const at=$('.head-row',el)||$('.sub',el); at?at.insertAdjacentHTML('afterend',bar):el.insertAdjacentHTML('afterbegin',bar); $$('[data-brf]',el).forEach(b=>b.onclick=()=>{ try{localStorage.setItem('msl_brf',b.dataset.brf);}catch(e){} rerender(); }); } }
+  }catch(e){ console.error(e); el.innerHTML=`<div class="card">เกิดข้อผิดพลาด: ${esc(e.message)}</div>`; }
+  $('.content')&&$('.content').classList.toggle('wide',cur==='reports');
   el.insertAdjacentHTML('beforeend',`<div class="foot">MSL-Project v${esc(CFG.VERSION)} · ฝ่ายห้องปฏิบัติการวิทยาศาสตร์การแพทย์ ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี มหาวิทยาลัยวลัยลักษณ์ · <a href="#/about">เกี่ยวกับระบบ</a></div>`);
   window.scrollTo(0,0);
 }
@@ -378,7 +392,7 @@ function budgetCard(g){
   <div class="small muted" style="margin-top:8px">วัสดุ ${money(b.mat)} · สารเคมี ${money(b.chem)} · ชำรุด/หาย ${money(b.dmg)} · บิลเบิกจ่าย ${money(b.bills)} บาท</div></div>`;
 }
 PAGES.home = el => {
-  const gs = myGroups(); const r=myRole();
+  const gs = myGroupsF(); const r=myRole();
   let html = `<h1>สวัสดี ${esc(ME.name)}</h1><p class="sub">${esc(ROLES[r])}${DEMO?' · โหมดทดลอง':''}</p>`;
   const todo=[];
   if(r==='sci'){
@@ -388,8 +402,8 @@ PAGES.home = el => {
     html+=`<div class="grid g3" style="margin-bottom:16px"><a class="stat p" href="#/loans" style="text-decoration:none;color:inherit"><div class="l">ใบเบิก/ยืมที่ต้องดำเนินการ</div><div class="v">${nReq}</div></a><a class="stat o" href="#/claims" style="text-decoration:none;color:inherit"><div class="l">เงินสดย่อยที่ต้องดำเนินการ</div><div class="v">${nClaim}</div></a><a class="stat" href="#/loans" style="text-decoration:none;color:inherit"><div class="l">ของที่กลุ่มยังไม่คืน</div><div class="v">${nOut}</div></a></div>`;
   }
   if(['admin','exec','head'].includes(r)){
-    const all=DB.groups.map(budget);
-    html+=`<div class="grid g4" style="margin-bottom:16px"><div class="stat p"><div class="l">กลุ่มโครงงาน</div><div class="v">${DB.groups.length}</div></div><div class="stat"><div class="l">งบรวม</div><div class="v">${money0(sum(all,b=>b.total))}</div></div><div class="stat"><div class="l">ใช้ไปแล้ว</div><div class="v">${money0(sum(all,b=>b.used))}</div></div><div class="stat o"><div class="l">รอเบิก</div><div class="v">${money0(sum(all,b=>b.pending))}</div></div></div>`;
+    const all=gs.map(budget);
+    html+=`<div class="grid g4" style="margin-bottom:16px"><div class="stat p"><div class="l">กลุ่มโครงงาน</div><div class="v">${gs.length}</div></div><div class="stat"><div class="l">งบรวม</div><div class="v">${money0(sum(all,b=>b.total))}</div></div><div class="stat"><div class="l">ใช้ไปแล้ว</div><div class="v">${money0(sum(all,b=>b.used))}</div></div><div class="stat o"><div class="l">รอเบิก</div><div class="v">${money0(sum(all,b=>b.pending))}</div></div></div>`;
     html+=`<div class="card"><h2>สรุปตามสาขา</h2>${branchSummaryTable()}</div>`;
   }
   const p=periodOf(), qe=quarterEnd(p.fy,p.q), rem=workdaysBefore(qe,DB.settings.reminderDays||7);
@@ -402,7 +416,7 @@ PAGES.home = el => {
   el.innerHTML=html;
 };
 function branchSummaryTable(){
-  const rows=Object.keys(BRANCHES).map(br=>{ const gs=DB.groups.filter(g=>g.branch===br).map(budget); return [br,gs.length,sum(gs,b=>b.total),sum(gs,b=>b.cse),sum(gs,b=>b.bills),sum(gs,b=>b.used),sum(gs,b=>b.left)]; });
+  const rows=Object.keys(BRANCHES).filter(brOk).map(br=>{ const gs=DB.groups.filter(g=>g.branch===br).map(budget); return [br,gs.length,sum(gs,b=>b.total),sum(gs,b=>b.cse),sum(gs,b=>b.bills),sum(gs,b=>b.used),sum(gs,b=>b.left)]; });
   return `<div class="tw"><table><thead><tr><th>สาขา</th><th class="num">กลุ่ม</th><th class="num">งบทั้งหมด</th><th class="num">ต้นทุน CSE</th><th class="num">บิลเบิกจ่าย</th><th class="num">รวมใช้</th><th class="num">คงเหลือ</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(BRANCHES[r[0]])}</td><td class="num">${r[1]}</td><td class="num">${money(r[2])}</td><td class="num">${money(r[3])}</td><td class="num">${money(r[4])}</td><td class="num">${money(r[5])}</td><td class="num">${money(r[6])}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -532,7 +546,7 @@ PAGES.claims = (el,args) => {
   if(args[0]==='edit') return claimEditor(el,DB.claims.find(c=>c.id===args[1]));
   if(args[0]) return claimView(el,DB.claims.find(c=>c.id===args[0]));
   const gids=myGroups().map(g=>g.id); const q=(PAGES.claims._q||'').toLowerCase();
-  let C=DB.claims.filter(c=>gids.includes(c.groupId));
+  let C=DB.claims.filter(c=>gids.includes(c.groupId)&&brOkG(c.groupId));
   const act=c=>!['transferred','cancelled'].includes(c.status);
   const list=C.filter(c=>(claimTab==='all'||(claimTab==='active'?act(c):!act(c)))&&(!q||c.ref.toLowerCase().includes(q)||(group(c.groupId)?.code||'').toLowerCase().includes(q))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   const canNew=['student','advisor'].includes(myRole());
@@ -662,8 +676,8 @@ async function claimStep(c,a){
 PAGES.groups = (el,args) => {
   if(args[0]) return groupView(el,group(args[0]));
   const r=myRole(), isAdmin=r==='admin';
-  const gs=myGroups().filter(g=>g.sciId||isAdmin||['exec','head'].includes(r));
-  const pending=DB.groups.filter(g=>!g.sciId && (isAdmin || (r==='sci' && userBranches(ME).includes(g.branch))));
+  const gs=myGroupsF().filter(g=>g.sciId||isAdmin||['exec','head'].includes(r));
+  const pending=DB.groups.filter(g=>!g.sciId && brOk(g.branch) && (isAdmin || (r==='sci' && userBranches(ME).includes(g.branch))));
   const card=g=>{const b=budget(g);return `<div class="item click" data-go="${g.id}"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div>${g.titleEn?`<div class="m">${esc(g.titleEn)}</div>`:''}<div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year}${yearOpen(g.year)?'':' <span class="chip">ปิดรับข้อมูลแล้ว</span>'} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))} · ${g.sciId?'นักวิทย์ '+esc(uname(g.sciId)):'<span class="chip warn">ยังไม่ผูกนักวิทย์</span>'}</div></div><div class="right"><div class="small muted">คงเหลือ</div><div class="num" style="font-weight:700;color:${b.left<0?'var(--bad)':'var(--ok)'}">${money(b.left)}</div></div></div>`;};
   el.innerHTML=`<div class="head-row"><div><h1>กลุ่มโครงงาน</h1><p class="sub">${gs.length} กลุ่ม</p></div>${isAdmin?`<div class="row"><button class="btn g" id="tpl">${icon('dl')}เทมเพลตข้อมูลโครงงาน (Excel)</button><button class="btn" id="upb">${icon('up')}อัปโหลดข้อมูลโครงงาน</button></div>`:''}</div>
   ${pending.length?`<div class="card" style="border-color:var(--o300)"><h2>รอผูกนักวิทยาศาสตร์ผู้ดูแล (${pending.length})</h2><p class="small muted" style="margin-top:-6px">ตรวจข้อมูลกลุ่ม แล้วเลือกนักวิทยาศาสตร์และพนักงานที่ดูแล</p><div class="items">${pending.map(g=>`<div class="item"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div>${g.titleEn?`<div class="m">${esc(g.titleEn)}</div>`:''}<div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))}</div></div><div class="row"><a class="btn sm g" href="#/groups/${g.id}">ดูข้อมูล</a><button class="btn sm o" data-bind="${g.id}">ผูกนักวิทย์</button></div></div>`).join('')}</div></div>`:''}
@@ -739,14 +753,15 @@ function groupView(el,g){
 
 /* ---------- pages: reports ---------- */
 PAGES.reports = el => {
-  const br=PAGES.reports._br||'all'; const gs=myGroups().filter(g=>br==='all'||g.branch===br);
+  const br=curBr(); const gs=myGroupsF();
   const rows=gs.map(g=>({g,b:budget(g)}));
-  el.innerHTML=`<div class="head-row"><div><h1>รายงานงบโครงงาน</h1><p class="sub">รูปแบบเดียวกับชีตสรุปเดิม</p></div><button class="btn g" id="csv">${icon('dl')}ดาวน์โหลด CSV</button></div>
-  <div class="tabs">${[['all','ทุกสาขา'],...Object.entries(BRANCHES)].map(([k,t])=>`<button data-b="${k}" class="${br===k?'on':''}">${t}</button>`).join('')}</div>
-  <div class="tw"><table><thead><tr><th>ลำดับ</th><th>อาจารย์ที่ปรึกษา</th><th>หัวข้อ</th><th>นักศึกษา</th><th>นักวิทยาศาสตร์</th><th class="num">จำนวน (คน)</th><th class="num">งบทั้งหมด</th><th class="num">ค่าวัสดุ (CSE)</th><th class="num">ค่าสารเคมี (CSE)</th><th class="num">ค่าวัสดุชำรุด/หาย (CSE)</th><th class="num">รวมต้นทุน CSE</th><th class="num">บิลเบิกจ่าย</th><th class="num">รวมค่าใช้จ่ายทั้งหมด</th><th class="num">งบคงเหลือ</th></tr></thead>
-  <tbody>${rows.map(({g,b},i)=>`<tr><td>${i+1}</td><td>${esc(uname(g.advisorId))}</td><td><a href="#/groups/${g.id}">${esc(g.title)}</a></td><td class="small">${g.members.map(uname).map(esc).join('<br>')}</td><td>${esc(uname(g.sciId))}</td><td class="num">${g.members.length}</td><td class="num">${money(b.total)}</td><td class="num">${money(b.mat)}</td><td class="num">${money(b.chem)}</td><td class="num">${money(b.dmg)}</td><td class="num">${money(b.cse)}</td><td class="num">${money(b.bills)}</td><td class="num">${money(b.used)}</td><td class="num" style="color:${b.left<0?'var(--bad)':'inherit'}">${money(b.left)}</td></tr>`).join('')}</tbody>
-  <tfoot><tr><td colspan="5">รวม</td><td class="num">${sum(rows,r=>r.g.members.length)}</td>${['total','mat','chem','dmg','cse','bills','used','left'].map(k=>`<td class="num">${money(sum(rows,r=>r.b[k]))}</td>`).join('')}</tr></tfoot></table></div>`;
-  $$('[data-b]').forEach(b=>b.onclick=()=>{PAGES.reports._br=b.dataset.b;rerender();});
+  el.innerHTML=`<div class="head-row"><div><h1>รายงานงบโครงงาน</h1><p class="sub">รูปแบบเดียวกับชีตสรุปเดิม${br!=='all'?' · '+esc(BRANCHES[br]):''} · ${rows.length} กลุ่ม</p></div><div class="row"><button class="btn g" id="full">${icon('up')}ขยายเต็มจอ</button><button class="btn g" id="csv">${icon('dl')}ดาวน์โหลด CSV</button></div></div>
+  <div class="tw rep" id="rtw"><div class="fullbar"><b>รายงานงบโครงงาน${br!=='all'?' · '+esc(BRANCHES[br]):''}</b><button class="btn sm" id="xfull">ปิดเต็มจอ</button></div><table><thead><tr><th>ลำดับ</th>${br==='all'?'<th>สาขา</th>':''}<th>อาจารย์ที่ปรึกษา</th><th class="wt">หัวข้อ</th><th>นักศึกษา</th><th>นักวิทยาศาสตร์</th><th class="num">จำนวน (คน)</th><th class="num">งบทั้งหมด</th><th class="num">ค่าวัสดุ (CSE)</th><th class="num">ค่าสารเคมี (CSE)</th><th class="num">ค่าวัสดุชำรุด/หาย (CSE)</th><th class="num">รวมต้นทุน CSE</th><th class="num">บิลเบิกจ่าย</th><th class="num">รวมค่าใช้จ่ายทั้งหมด</th><th class="num">งบคงเหลือ</th></tr></thead>
+  <tbody>${rows.map(({g,b},i)=>`<tr><td>${i+1}</td>${br==='all'?`<td>${esc(g.branch==='RX'?'Rx':g.branch)}</td>`:''}<td>${esc(uname(g.advisorId))}</td><td class="wt"><a href="#/groups/${g.id}">${esc(g.title)}</a><div class="small muted">${esc(g.code)}</div></td><td class="small">${g.members.map(uname).map(esc).join('<br>')}</td><td>${esc(uname(g.sciId))}</td><td class="num">${g.members.length}</td><td class="num">${money(b.total)}</td><td class="num">${money(b.mat)}</td><td class="num">${money(b.chem)}</td><td class="num">${money(b.dmg)}</td><td class="num">${money(b.cse)}</td><td class="num">${money(b.bills)}</td><td class="num">${money(b.used)}</td><td class="num" style="color:${b.left<0?'var(--bad)':'inherit'}">${money(b.left)}</td></tr>`).join('')}</tbody>
+  <tfoot><tr><td colspan="${br==='all'?6:5}">รวม</td><td class="num">${sum(rows,r=>r.g.members.length)}</td>${['total','mat','chem','dmg','cse','bills','used','left'].map(k=>`<td class="num">${money(sum(rows,r=>r.b[k]))}</td>`).join('')}</tr></tfoot></table></div>`;
+  const tw=$('#rtw'); const setFull=on=>{ tw.classList.toggle('full',on); document.body.style.overflow=on?'hidden':''; };
+  $('#full').onclick=()=>setFull(true); $('#xfull').onclick=()=>setFull(false);
+  document.onkeydown=e=>{ if(e.key==='Escape'&&tw.classList.contains('full')) setFull(false); };
   $('#csv').onclick=()=>download(`MSL-รายงานงบ-${br}.csv`,toCSV([['ลำดับ','สาขา','รหัสกลุ่ม','อาจารย์ที่ปรึกษา','หัวข้อ','นักศึกษา','นักวิทยาศาสตร์','จำนวน (คน)','งบทั้งหมด','ค่าวัสดุ (CSE)','ค่าสารเคมี (CSE)','ค่าวัสดุชำรุด/หาย (CSE)','รวมต้นทุน CSE','บิลเบิกจ่าย','รวมค่าใช้จ่ายทั้งหมด','งบคงเหลือ'],...rows.map(({g,b},i)=>[i+1,BRANCHES[g.branch],g.code,uname(g.advisorId),g.title,g.members.map(uname).join('\n'),uname(g.sciId),g.members.length,b.total,b.mat,b.chem,b.dmg,b.cse,b.bills,b.used,b.left])]),'text/csv');
 };
 

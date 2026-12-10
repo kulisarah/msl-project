@@ -13,7 +13,7 @@ PAGES.training = (el,args) => {
   if(args[0]==='new') return trainingNew(el);
   if(args[0]) return trainingView(el, trOf(args[0]));
   const r=myRole(); const gids=myGroups().map(g=>g.id);
-  const T=(DB.trainings||[]).filter(t=>gids.includes(t.groupId)||t.sciId===ME.id||t.requestedBy===ME.id||r==='admin'||r==='head').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  const T=(DB.trainings||[]).filter(t=>brOkG(t.groupId)).filter(t=>gids.includes(t.groupId)||t.sciId===ME.id||t.requestedBy===ME.id||r==='admin'||r==='head').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   const act=t=>!['completed','cancelled'].includes(t.status);
   const mine=T.filter(t=>t.sciId===ME.id&&act(t));
   const card=t=>{ const g=group(t.groupId)||{}, s=TR_ST[t.status]; return `<div class="item click" data-go="${t.id}"><div><div class="t">${esc(t.instrument)}</div><div class="m">${esc(t.ref)} · ${esc(g.code||'')} · ${esc(uname(t.requestedBy))} → ${esc(uname(t.sciId))}${t.chosen?' · นัด '+slotTxt(t.chosen):''}</div></div><span class="chip ${s.c}">${s.t}</span></div>`; };
