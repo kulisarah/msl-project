@@ -17,6 +17,19 @@ function thDate(d){ if(!d) return ''; const x = new Date(d); if(isNaN(x)) return
 function thDateTime(d){ const x=new Date(d); return thDate(d)+' '+String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0'); }
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2600); }
 function download(name, content, type){ const b = content instanceof Blob ? content : new Blob([content],{type:type||'text/plain'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500); }
+/* เปิดดู / ดาวน์โหลดไฟล์ */
+let PDF_WIN=null, PDF_MODE='download';
+function preOpen(){ try{ PDF_WIN=window.open('','_blank'); if(PDF_WIN) PDF_WIN.document.write('<p style="font-family:sans-serif;padding:24px">กำลังเปิดเอกสาร…</p>'); }catch(e){ PDF_WIN=null; } }
+function openBlob(blob){ const u=URL.createObjectURL(blob); if(PDF_WIN&&!PDF_WIN.closed){ PDF_WIN.location.href=u; } else { const w=window.open(u,'_blank'); if(!w) toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ — อนุญาตป๊อปอัป หรือกดดาวน์โหลดแทน'); } PDF_WIN=null; setTimeout(()=>URL.revokeObjectURL(u),300000); }
+function saveOrOpen(name, blob){ if(PDF_MODE==='open') openBlob(blob); else download(name, blob); }
+async function fileAction(url, name, mode){
+  if(mode==='open'){ if(/^data:/.test(url)){ preOpen(); try{ openBlob(await (await fetch(url)).blob()); }catch(e){ if(PDF_WIN) PDF_WIN.close(); toast('เปิดไฟล์ไม่สำเร็จ'); } } else window.open(url,'_blank','noopener'); return; }
+  try{ const r=await fetch(url); if(!r.ok) throw 0; download(name, await r.blob()); }catch(e){ window.open(url,'_blank','noopener'); }
+}
+/* ปุ่มคู่ เปิดดู + ดาวน์โหลด สำหรับ PDF ที่ระบบสร้าง: ใส่ data-pdf="<ชนิด>" ทั้งสองปุ่ม และ data-mode="open" ที่ปุ่มเปิดดู */
+async function runPdf(btn, fn){ const open=btn.dataset.mode==='open'; if(open) preOpen(); PDF_MODE=open?'open':'download'; btn.disabled=true; const t=btn.innerHTML; btn.textContent='กำลังสร้าง PDF…';
+  try{ await fn(); }catch(e){ console.error(e); if(PDF_WIN) try{ PDF_WIN.close(); }catch(x){} toast('สร้าง PDF ไม่สำเร็จ: '+e.message); } PDF_MODE='download'; PDF_WIN=null; btn.disabled=false; btn.innerHTML=t; }
+const pdfBtns=(attr, extra='', prim=false)=>`<button class="btn ${prim?'':'g'} sm" ${attr} data-mode="open" ${extra}>${icon('file')}เปิดดู</button><button class="btn g sm" ${attr} ${extra}>${icon('dl')}ดาวน์โหลด</button>`;
 function csvEscape(v){ v=String(v??''); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
 function toCSV(rows){ return '﻿'+rows.map(r=>r.map(csvEscape).join(',')).join('\r\n'); }
 function parseCSV(text){
@@ -708,13 +721,13 @@ function claimView(el,c){
     const just=(()=>{ try{ return sessionStorage.getItem('msl_justsub')===c.id; }catch(e){ return false; } })();
     return `<div class="card" ${just?'style="border-color:var(--ok)"':''}><h2>${just?'ส่งคำขอเบิกแล้ว — ดาวน์โหลดเอกสารที่เกี่ยวข้อง':'เอกสาร'}</h2>
     ${just?`<div class="note">ดาวน์โหลดเอกสาร ${docs.length} รายการด้านล่างทีละรายการ พิมพ์ลงกระดาษ A4 ให้ลงนามตามที่ระบุ แล้วส่งพร้อมใบเสร็จตัวจริงให้นักวิทยาศาสตร์ ${esc(sciN)}</div>`:''}
-    ${docs.length?`<div class="items">${docs.map(([k,t,n],i)=>`<div class="item"><div><div class="t">${i+1}. ${t}</div><div class="m">${n}</div></div><button class="btn ${just?'':'g'} sm" data-pdf="${k}">${icon('dl')}ดาวน์โหลด</button></div>`).join('')}</div>`:''}
-    ${sci?`<div class="row" style="margin-top:10px"><button class="btn g" data-pdf="expense" ${missingRef?'disabled title="ใส่เลขอ้างอิงให้ครบทุกรายการก่อน"':''}>${icon('dl')}Expense form (PDF)</button></div>${missingRef?'<p class="small muted" style="margin:8px 0 0">Expense form ดาวน์โหลดได้เมื่อทุกรายการมีเลขอ้างอิงของมหาวิทยาลัยแล้ว</p>':''}`:''}</div>`; })()}
+    ${docs.length?`<div class="items">${docs.map(([k,t,n],i)=>`<div class="item"><div><div class="t">${i+1}. ${t}</div><div class="m">${n}</div></div><div class="row">${pdfBtns(`data-pdf="${k}"`,'',just)}</div></div>`).join('')}</div>`:''}
+    ${sci?`<div class="row" style="margin-top:10px"><b style="align-self:center">Expense form (PDF)</b> ${pdfBtns('data-pdf="expense"', missingRef?'disabled title="ใส่เลขอ้างอิงให้ครบทุกรายการก่อน"':'')}</div>${missingRef?'<p class="small muted" style="margin:8px 0 0">Expense form ดาวน์โหลดได้เมื่อทุกรายการมีเลขอ้างอิงของมหาวิทยาลัยแล้ว</p>':''}`:''}</div>`; })()}
   <div class="card"><h2>รายการใบเสร็จ (เรียงตามแบบ Expense form)</h2><div class="tw"><table><thead><tr><th>#</th><th>ประเภท</th><th>วันที่</th><th>รายการ (บริษัท ร้านค้า)</th><th>เล่มที่/เลขที่</th><th>หมวด</th><th class="num">จำนวนเงิน</th><th>เลขอ้างอิง</th></tr></thead><tbody>${L.map((l,i)=>`<tr><td>${i+1}</td><td>${DOC_TYPES[l.docType]}</td><td>${thDate(l.date)}</td><td>${esc(l.vendor)}${l.docType==='cert'&&l.item?`<div class="small muted">${esc(l.item)} จำนวน ${esc(l.qty||'')}</div>`:''}${l.pay==='transfer'?' <span class="chip o">โอน · แนบสลิป</span>':''}</td><td>${esc(l.book)}</td><td>${esc(l.category)}</td><td class="num">${money(l.amount)}</td><td>${l.uniRef?esc(l.uniRef):'<span class="chip warn">รอนักวิทย์</span>'}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="6" class="right">รวม</td><td class="num">${money(claimTotal(c))}</td><td></td></tr></tfoot></table></div></div>
   <div class="grid g2"><div class="card"><h2>บัญชีรับเงิน</h2><p style="margin:0">${esc(c.bank.bank)}<br>ชื่อบัญชี ${esc(c.bank.name)}<br>เลขที่ ${esc(c.bank.no)}</p></div>
   <div class="card"><h2>ประวัติ</h2><ul class="hist">${c.history.map(h=>`<li><b>${thDateTime(h.at)}</b> · ${esc(uname(h.by))}<br>${esc(h.a)}</li>`).join('')}</ul></div></div>`;
   $$('[data-a]').forEach(b=>b.onclick=()=>claimStep(c,b.dataset.a));
-  $$('[data-pdf]').forEach(b=>b.onclick=async()=>{ b.disabled=true; const t=b.innerHTML; b.textContent='กำลังสร้าง PDF…'; try{ await PDFGEN[b.dataset.pdf](c); }catch(e){ console.error(e); toast('สร้าง PDF ไม่สำเร็จ: '+e.message); } b.disabled=false; b.innerHTML=t; });
+  $$('[data-pdf]').forEach(b=>b.onclick=()=>runPdf(b,()=>PDFGEN[b.dataset.pdf](c)));
 }
 async function claimStep(c,a){
   const g=group(c.groupId); const h=t=>c.history.push({at:nowIso(),by:ME.id,a:t});
@@ -831,10 +844,16 @@ PAGES.docs = el => {
   const p7 = myRole()==='student'&&g ? [['p7_'+g.branch,'แบบ พ.7 ('+BRANCHES[g.branch]+') — ฉบับเปล่า']] : Object.keys(BRANCHES).map(b=>['p7_'+b,'แบบ พ.7 '+BRANCHES[b]+' — ฉบับเปล่า']);
   el.innerHTML=`<div class="head-row"><div><h1>เอกสารดาวน์โหลด</h1><p class="sub">แบบฟอร์มสำหรับการเบิกและการทำโครงงาน</p></div>${myRole()==='admin'?`<button class="btn" id="add">${icon('plus')}เพิ่มเอกสาร</button>`:''}</div>
   <div class="card" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;border-color:var(--p300);background:var(--p50)"><img src="icons/icon-192.png" alt="" style="width:56px;height:56px;border-radius:14px"><div style="flex:1;min-width:220px"><div style="font-weight:700;font-size:18px;color:var(--p900)">คู่มือการใช้งาน MSL-Project</div><div class="small muted">ฉบับเล่ม 12 หน้า (PDF) · ติดตั้งแอป การใช้งานพื้นฐาน และขั้นตอนของทุกบทบาท</div></div><div class="row"><a class="btn" href="forms/manual-msl-project.pdf" target="_blank" rel="noopener">${icon('file')}เปิดอ่าน</a><a class="btn g" href="forms/manual-msl-project.pdf" download="คู่มือการใช้งาน MSL-Project.pdf">${icon('dl')}ดาวน์โหลด</a></div></div>
-  <div class="items">${p7.map(([k,t])=>`<div class="item"><div><div class="t">${esc(t)}</div><div class="m">ใช้แนบการเบิกเงินสดย่อย (ในหน้าคำขอเบิก ระบบเติมยอดเงินให้อัตโนมัติ)</div></div><a class="btn g sm" href="${esc(S.forms[k]||'')}" download>${icon('dl')}ดาวน์โหลด</a></div>`).join('')}
-  <div class="item"><div><div class="t">ใบรับรองแทนใบเสร็จรับเงิน (แบบฟอร์มการเงิน) — ฉบับเปล่า</div><div class="m">ในหน้าคำขอเบิก ระบบเติมรายการ ยอดเงิน และชื่อผู้ยื่นให้อัตโนมัติ · ผู้ยื่นเบิกต้องลงนาม</div></div><a class="btn g sm" href="${esc(S.forms.cert||'forms/cert-receipt.pdf')}" download>${icon('dl')}ดาวน์โหลด</a></div>
-  <div class="item"><div><div class="t">ตัวอย่างใบเสร็จรับเงินที่สมบูรณ์</div><div class="m">ต้องมีเลขประจำตัวผู้เสียภาษีของผู้ขาย และจำนวนเงินทั้งตัวเลขและตัวหนังสือ · ถ้าโอนเงิน แนบสลิปพิมพ์ A4</div></div><a class="btn g sm" href="forms/sample-receipt.pdf" target="_blank" rel="noopener">${icon('dl')}เปิดดู</a></div>
-  ${DB.docs.map(d=>`<div class="item"><div><div class="t">${esc(d.name)}</div><div class="m">${esc(d.note||'')}</div></div><div class="row">${d.url?`<a class="btn g sm" href="${esc(d.url)}" download="${esc(d.fileName||d.name)}" target="_blank" rel="noopener">${icon('dl')}ดาวน์โหลด</a>`:'<span class="chip warn">ยังไม่มีไฟล์</span>'}${myRole()==='admin'?` <button class="btn sm g" data-ed="${d.id}">แก้ไข</button> <button class="btn sm d" data-del="${d.id}">ลบ</button>`:''}</div></div>`).join('')}</div>`;
+  ${(()=>{ const F=[]; const add=(url,name)=>{ F.push({url,name}); return F.length-1; }; PAGES.docs._files=F;
+    const btns=(url,name)=>{ const i=add(url,name); return `<div class="row"><button class="btn sm" data-fo="${i}">${icon('file')}เปิดดู</button><button class="btn g sm" data-fd="${i}">${icon('dl')}ดาวน์โหลด</button></div>`; };
+    const row=(t,m,url,name,extra='')=>`<div class="item"><div><div class="t">${esc(t)}</div><div class="m">${esc(m)}</div></div><div class="row">${url?btns(url,name):'<span class="chip warn">ยังไม่มีไฟล์</span>'}${extra}</div></div>`;
+    return `<div class="items">${p7.map(([k,t])=>row(t,'ใช้แนบการเบิกเงินสดย่อย (ในหน้าคำขอเบิก ระบบเติมยอดเงินให้อัตโนมัติ)',S.forms[k]||'',t+'.pdf')).join('')}
+    ${row('ใบรับรองแทนใบเสร็จรับเงิน (แบบฟอร์มการเงิน) — ฉบับเปล่า','ในหน้าคำขอเบิก ระบบเติมรายการ ยอดเงิน และชื่อผู้ยื่นให้อัตโนมัติ · ผู้ยื่นเบิกต้องลงนาม',S.forms.cert||'forms/cert-receipt.pdf','ใบรับรองแทนใบเสร็จรับเงิน.pdf')}
+    ${row('ตัวอย่างใบเสร็จรับเงินที่สมบูรณ์','ต้องมีเลขประจำตัวผู้เสียภาษีของผู้ขาย และจำนวนเงินทั้งตัวเลขและตัวหนังสือ · ถ้าโอนเงิน แนบสลิปพิมพ์ A4','forms/sample-receipt.pdf','ตัวอย่างใบเสร็จรับเงินที่สมบูรณ์.pdf')}
+    ${row('เทมเพลตรายการคลัง (Excel)','สำหรับนักวิทยาศาสตร์ อัปโหลดรายการเข้าคลังของฉัน','forms/template-store.xlsx','MSL-เทมเพลต-รายการคลัง.xlsx')}
+    ${DB.docs.map(d=>row(d.name,d.note||'',d.url,d.fileName||d.name,myRole()==='admin'?` <button class="btn sm g" data-ed="${d.id}">แก้ไข</button> <button class="btn sm d" data-del="${d.id}">ลบ</button>`:'')).join('')}</div>`; })()}`;
+  $$('[data-fo]').forEach(b=>b.onclick=()=>{ const f=PAGES.docs._files[b.dataset.fo]; fileAction(f.url,f.name,'open'); });
+  $$('[data-fd]').forEach(b=>b.onclick=()=>{ const f=PAGES.docs._files[b.dataset.fd]; fileAction(f.url,f.name,'download'); });
   if(myRole()!=='admin') return;
   const edit=d=>{ d=d||{id:uid('d'),name:'',url:'',note:''};
     const m=modal(d.name?'แก้ไขเอกสาร':'เพิ่มเอกสาร',`<div class="f"><label>ชื่อเอกสาร</label><input id="n" type="text" value="${esc(d.name)}"></div><div class="f"><label>คำอธิบาย</label><input id="no" type="text" value="${esc(d.note||'')}"></div><div class="f"><label>ลิงก์ไฟล์ (เช่น Google Drive) หรือเลือกไฟล์จากเครื่อง (ไม่เกิน 2 MB)</label><input id="u" type="text" value="${esc(d.url&&!d.url.startsWith('data:')?d.url:'')}" placeholder="https://..."><input id="f" type="file" style="margin-top:6px"></div>`,{foot:`<button class="btn" data-ok>บันทึก</button>`});

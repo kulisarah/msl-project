@@ -189,7 +189,7 @@ function requestView(el, q){
   if((isUser)&&q.status==='submitted') acts+=`<button class="btn d" data-q="cancel">ยกเลิกคำขอ</button>`;
   const total=sum(L,l=>prepOf(l)==='done'?l.cost:Number(defAmt(l)||0));
   el.innerHTML=`<a href="#/loans" class="small">← ใบเบิก / ยืม-คืน</a>
-  <div class="head-row" style="margin-top:6px"><div class="row"><span class="chip ${s.c}" style="font-size:15px">${s.t}</span><span class="muted small">ส่งโดย ${esc(uname(q.requestedBy))}${q.paper?' (บันทึกแทนจากใบเบิกกระดาษ)':''} · ${thDateTime(q.createdAt)}</span></div><button class="btn g" id="pdf">${icon('dl')}ดาวน์โหลดใบเบิก (PDF)</button></div>
+  <div class="head-row" style="margin-top:6px"><div class="row"><span class="chip ${s.c}" style="font-size:15px">${s.t}</span><span class="muted small">ส่งโดย ${esc(uname(q.requestedBy))}${q.paper?' (บันทึกแทนจากใบเบิกกระดาษ)':''} · ${thDateTime(q.createdAt)}</span></div><div class="row"><span class="small muted">ใบเบิก (PDF)</span>${pdfBtns('data-qpdf="1"')}</div></div>
   ${!['rejected','cancelled'].includes(q.status)?`<div class="steps">${REQ_FLOW.map((k,i)=>`<div class="${i<idx?'done':i===idx?'cur':''}">${['ส่งคำขอ','จัดเตรียม · นัดรับ · ตรวจรับ',isBorrowForm(q.form)?'รับครบ · ใช้งาน':'รับของครบ','ปิดงาน'][i]}</div>`).join('')}</div>`:''}
   ${q.note?`<div class="note o"><b>หมายเหตุ:</b> ${esc(q.note)}</div>`:''}
   ${extMine.some(l=>l.ext.status==='requested')?`<div class="card" style="border-color:var(--o300)"><h2>คำขอเบิก/ยืมจาก ${esc(uname(q.sciId))} ถึงคุณ</h2><div class="items">${extMine.filter(l=>l.ext.status==='requested').map(l=>`<div class="item"><div><div class="t">${esc(loanItem(l).name)} ${esc(loanItem(l).size||'')}</div><div class="m">จำนวน ${l.ext.qty} ${esc(unitOf(l))}${l.ext.note?' · '+esc(l.ext.note):''}</div></div><button class="btn sm o" data-la="extreview" data-l="${l.id}">พิจารณา</button></div>`).join('')}</div></div>`:''}
@@ -205,7 +205,7 @@ function requestView(el, q){
   </div>
   ${acts?`<div class="row" style="margin-bottom:16px">${acts}</div>`:''}
   <div class="card"><h2>ประวัติ</h2><ul class="hist">${(q.history||[]).map(h=>`<li><b>${thDateTime(h.at)}</b> · ${esc(uname(h.by))}<br>${esc(h.a)}</li>`).join('')}</ul></div>`;
-  $('#pdf').onclick=async e=>{ const b=e.currentTarget; b.disabled=true; const t=b.innerHTML; b.textContent='กำลังสร้าง PDF…'; try{ await PDFGEN.request(q); }catch(err){ console.error(err); toast('สร้าง PDF ไม่สำเร็จ: '+err.message); } b.disabled=false; b.innerHTML=t; };
+  $$('[data-qpdf]').forEach(b=>b.onclick=()=>runPdf(b,()=>PDFGEN.request(q)));
   const collect=()=>{ $$('[data-p]').forEach(inp=>{ const l=L.find(x=>x.id===inp.dataset.l); const k=inp.dataset.p; if(k==='price'){ l.price=inp.value===''?null:Number(inp.value)||0; } else if(k==='cost'){ l.costDraft=inp.value===''?null:(Number(inp.value)||0); } else l[k]=inp.value.trim(); }); const a=$('#addstore'); if(a) q.addStore=a.checked; };
   $$('[data-p="price"]').forEach(i=>i.oninput=()=>{ const l=L.find(x=>x.id===i.dataset.l); const c=$(`[data-p="cost"][data-l="${l.id}"]`); if(c&&unitMatch(l)) c.value=((Number(i.value)||0)*l.qty).toFixed(2); });
   $$('[data-lact]').forEach(b=>b.onclick=()=>loanAction(b.dataset.lid,b.dataset.lact));

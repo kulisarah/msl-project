@@ -52,7 +52,7 @@ class Doc {
     if(value!==''&&value!=null) await this.text(value, valueAlign==='center'?(bx1+bx2)/2:valueAlign==='right'?bx2-2:bx1+4, yb-1.5, {size, align:valueAlign, maxW:bx2-bx1-6, color:'#000'});
     if(after) await this.text(after, x2-aw, yb, {size});
   }
-  async save(name){ const bytes=await this.pdf.save(); download(name, new Blob([bytes],{type:'application/pdf'})); }
+  async save(name){ const bytes=await this.pdf.save(); saveOrOpen(name, new Blob([bytes],{type:'application/pdf'})); }
 }
 
 function claimsInTerm(c){
