@@ -918,6 +918,8 @@ PAGES.about = el => {
 async function boot(){
   try{ await Store.load(); }catch(e){ $('#app').innerHTML=`<div class="boot">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message)}</div>`; return; }
   loadSession(); if(!location.hash) location.hash='#/home'; render();
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker' in navigator){ const had=!!navigator.serviceWorker.controller; let rl=false;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(had&&!rl){ rl=true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{ r.update().catch(()=>{}); document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') r.update().catch(()=>{}); }); }).catch(()=>{}); }
 }
 window.addEventListener('DOMContentLoaded', boot);
