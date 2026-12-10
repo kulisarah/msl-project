@@ -7,7 +7,7 @@
  * แจ้งเตือนบนมือถือ: ใส่ Project ID ของ Firebase ใน FCM_PROJECT_ID
  */
 const ADMIN_EMAIL = 'admin@example.com'; // อีเมลเข้าระบบของผู้ดูแลระบบ (รหัสผ่านเริ่มต้น 0000 — ระบบบังคับเปลี่ยนครั้งแรก)
-const FCM_PROJECT_ID = '';                               // Firebase project id สำหรับแจ้งเตือนบนมือถือ
+const FCM_PROJECT_ID = 'msl-project-65ec8';                               // Firebase project id สำหรับแจ้งเตือนบนมือถือ
 const TABLES = ['users','groups','items','loans','claims','requests','trainings','notifs','returns','mail','profileReqs','docs'];
 const PRIVATE = ['sessions','seq','settings','pushTokens'];
 const SESSION_DAYS = 365;      // อยู่ในระบบจนกว่าจะกดออกจากระบบ (ต่ออายุทุกครั้งที่ใช้งาน)
