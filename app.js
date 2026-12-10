@@ -17,18 +17,41 @@ function thDate(d){ if(!d) return ''; const x = new Date(d); if(isNaN(x)) return
 function thDateTime(d){ const x=new Date(d); return thDate(d)+' '+String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0'); }
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2600); }
 function download(name, content, type){ const b = content instanceof Blob ? content : new Blob([content],{type:type||'text/plain'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500); }
-/* เปิดดู / ดาวน์โหลดไฟล์ */
-let PDF_WIN=null, PDF_MODE='download';
-function preOpen(){ try{ PDF_WIN=window.open('','_blank'); if(PDF_WIN) PDF_WIN.document.write('<p style="font-family:sans-serif;padding:24px">กำลังเปิดเอกสาร…</p>'); }catch(e){ PDF_WIN=null; } }
-function openBlob(blob){ const u=URL.createObjectURL(blob); if(PDF_WIN&&!PDF_WIN.closed){ PDF_WIN.location.href=u; } else { const w=window.open(u,'_blank'); if(!w) toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ — อนุญาตป๊อปอัป หรือกดดาวน์โหลดแทน'); } PDF_WIN=null; setTimeout(()=>URL.revokeObjectURL(u),300000); }
-function saveOrOpen(name, blob){ if(PDF_MODE==='open') openBlob(blob); else download(name, blob); }
+/* เปิดดู / ดาวน์โหลดไฟล์ — เปิดดู PDF ในตัวแสดงของแอป (pdf.js) ทำงานเหมือนกันทุกเครื่อง ไม่ดาวน์โหลดลงเครื่อง */
+let PDF_MODE='download', _pdfjs=null;
+async function loadPdfJs(){ if(_pdfjs) return _pdfjs;
+  await new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='vendor/pdfjs/pdf.min.js'; s.onload=ok; s.onerror=()=>no(new Error('โหลดตัวแสดง PDF ไม่ได้')); document.head.appendChild(s); });
+  pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdfjs/pdf.worker.min.js'; return _pdfjs=pdfjsLib; }
+const isPdf=(url,name)=>/\.pdf($|\?)/i.test(String(name||''))||/\.pdf($|\?)/i.test(String(url||''))||/^data:application\/pdf/i.test(String(url||''));
+async function viewPdf(src, name){
+  const ov=document.createElement('div'); ov.className='pdfv'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true');
+  ov.innerHTML=`<div class="pdfv-bar"><b class="pdfv-t">${esc(name||'เอกสาร')}</b><div class="row" style="flex-wrap:nowrap"><button class="btn sm g" data-z="-" aria-label="ย่อ">−</button><button class="btn sm g" data-z="+" aria-label="ขยาย">+</button><button class="btn sm" data-dl>${icon('dl')}<span class="hide-m">ดาวน์โหลด</span></button><button class="btn sm g" data-x>ปิด</button></div></div><div class="pdfv-body"><p class="pdfv-msg">กำลังเปิดเอกสาร…</p></div>`;
+  document.body.appendChild(ov); const prevOv=document.body.style.overflow; document.body.style.overflow='hidden';
+  let alive=true; const onKey=e=>{ if(e.key==='Escape') close(); };
+  const close=()=>{ alive=false; ov.remove(); document.body.style.overflow=prevOv; document.removeEventListener('keydown',onKey); };
+  document.addEventListener('keydown',onKey); $('[data-x]',ov).onclick=close;
+  const body=$('.pdfv-body',ov); let bytes;
+  try{ bytes = src instanceof Blob ? new Uint8Array(await src.arrayBuffer()) : new Uint8Array(await (await fetch(src)).arrayBuffer()); }
+  catch(e){ body.innerHTML='<p class="pdfv-msg">เปิดไฟล์ไม่สำเร็จ ลองกดดาวน์โหลดแทน</p>'; if(typeof src==='string') $('[data-dl]',ov).onclick=()=>fileAction(src,name,'download'); return; }
+  $('[data-dl]',ov).onclick=()=>download(name||'document.pdf', new Blob([bytes],{type:'application/pdf'}));
+  let doc; try{ const lib=await loadPdfJs(); doc=await lib.getDocument({data:bytes.slice(), cMapUrl:'vendor/pdfjs/cmaps/', cMapPacked:true, standardFontDataUrl:'vendor/pdfjs/standard_fonts/'}).promise; }
+  catch(e){ console.error(e); body.innerHTML='<p class="pdfv-msg">แสดงไฟล์นี้ไม่ได้ กดดาวน์โหลดเพื่อเปิดในเครื่อง</p>'; return; }
+  let zoom=1, gen=0;
+  const render=async()=>{ const my=++gen; body.innerHTML=''; const W=Math.min(body.clientWidth-24, 960)*zoom; const dpr=Math.min(window.devicePixelRatio||1,2);
+    for(let i=1;i<=doc.numPages;i++){ if(!alive||my!==gen) return; const pg=await doc.getPage(i); const s=W/pg.getViewport({scale:1}).width; const vp=pg.getViewport({scale:s*dpr});
+      const c=document.createElement('canvas'); c.width=Math.floor(vp.width); c.height=Math.floor(vp.height); c.style.width=Math.floor(vp.width/dpr)+'px'; c.style.height=Math.floor(vp.height/dpr)+'px'; c.setAttribute('aria-label','หน้า '+i);
+      body.appendChild(c); await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise; } };
+  $$('[data-z]',ov).forEach(b=>b.onclick=()=>{ zoom=Math.max(.5,Math.min(3, zoom+(b.dataset.z==='+'?.25:-.25))); render(); });
+  render();
+}
+function saveOrOpen(name, blob){ if(PDF_MODE==='open') viewPdf(blob, name); else download(name, blob); }
 async function fileAction(url, name, mode){
-  if(mode==='open'){ if(/^data:/.test(url)){ preOpen(); try{ openBlob(await (await fetch(url)).blob()); }catch(e){ if(PDF_WIN) PDF_WIN.close(); toast('เปิดไฟล์ไม่สำเร็จ'); } } else window.open(url,'_blank','noopener'); return; }
+  if(mode==='open'){ if(isPdf(url,name)) viewPdf(url,name); else window.open(url,'_blank','noopener'); return; }
   try{ const r=await fetch(url); if(!r.ok) throw 0; download(name, await r.blob()); }catch(e){ window.open(url,'_blank','noopener'); }
 }
 /* ปุ่มคู่ เปิดดู + ดาวน์โหลด สำหรับ PDF ที่ระบบสร้าง: ใส่ data-pdf="<ชนิด>" ทั้งสองปุ่ม และ data-mode="open" ที่ปุ่มเปิดดู */
-async function runPdf(btn, fn){ const open=btn.dataset.mode==='open'; if(open) preOpen(); PDF_MODE=open?'open':'download'; btn.disabled=true; const t=btn.innerHTML; btn.textContent='กำลังสร้าง PDF…';
-  try{ await fn(); }catch(e){ console.error(e); if(PDF_WIN) try{ PDF_WIN.close(); }catch(x){} toast('สร้าง PDF ไม่สำเร็จ: '+e.message); } PDF_MODE='download'; PDF_WIN=null; btn.disabled=false; btn.innerHTML=t; }
+async function runPdf(btn, fn){ const open=btn.dataset.mode==='open'; PDF_MODE=open?'open':'download'; btn.disabled=true; const t=btn.innerHTML; btn.textContent='กำลังสร้าง PDF…';
+  try{ await fn(); }catch(e){ console.error(e); toast('สร้าง PDF ไม่สำเร็จ: '+e.message); } PDF_MODE='download'; btn.disabled=false; btn.innerHTML=t; }
 const pdfBtns=(attr, extra='', prim=false)=>`<button class="btn ${prim?'':'g'} sm" ${attr} data-mode="open" ${extra}>${icon('file')}เปิดดู</button><button class="btn g sm" ${attr} ${extra}>${icon('dl')}ดาวน์โหลด</button>`;
 function csvEscape(v){ v=String(v??''); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
 function toCSV(rows){ return '﻿'+rows.map(r=>r.map(csvEscape).join(',')).join('\r\n'); }
@@ -843,15 +866,16 @@ PAGES.docs = el => {
   const g=myGroups()[0]; const S=DB.settings;
   const p7 = myRole()==='student'&&g ? [['p7_'+g.branch,'แบบ พ.7 ('+BRANCHES[g.branch]+') — ฉบับเปล่า']] : Object.keys(BRANCHES).map(b=>['p7_'+b,'แบบ พ.7 '+BRANCHES[b]+' — ฉบับเปล่า']);
   el.innerHTML=`<div class="head-row"><div><h1>เอกสารดาวน์โหลด</h1><p class="sub">แบบฟอร์มสำหรับการเบิกและการทำโครงงาน</p></div>${myRole()==='admin'?`<button class="btn" id="add">${icon('plus')}เพิ่มเอกสาร</button>`:''}</div>
-  <div class="card" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;border-color:var(--p300);background:var(--p50)"><img src="icons/icon-192.png" alt="" style="width:56px;height:56px;border-radius:14px"><div style="flex:1;min-width:220px"><div style="font-weight:700;font-size:18px;color:var(--p900)">คู่มือการใช้งาน MSL-Project</div><div class="small muted">ฉบับเล่ม 12 หน้า (PDF) · ติดตั้งแอป การใช้งานพื้นฐาน และขั้นตอนของทุกบทบาท</div></div><div class="row"><a class="btn" href="forms/manual-msl-project.pdf" target="_blank" rel="noopener">${icon('file')}เปิดอ่าน</a><a class="btn g" href="forms/manual-msl-project.pdf" download="คู่มือการใช้งาน MSL-Project.pdf">${icon('dl')}ดาวน์โหลด</a></div></div>
+  <div class="card" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;border-color:var(--p300);background:var(--p50)"><img src="icons/icon-192.png" alt="" style="width:56px;height:56px;border-radius:14px"><div style="flex:1;min-width:220px"><div style="font-weight:700;font-size:18px;color:var(--p900)">คู่มือการใช้งาน MSL-Project</div><div class="small muted">ฉบับเล่ม 12 หน้า (PDF) · ติดตั้งแอป การใช้งานพื้นฐาน และขั้นตอนของทุกบทบาท</div></div><div class="row"><button class="btn" data-man>${icon('file')}เปิดอ่าน</button><a class="btn g" href="forms/manual-msl-project.pdf" download="คู่มือการใช้งาน MSL-Project.pdf">${icon('dl')}ดาวน์โหลด</a></div></div>
   ${(()=>{ const F=[]; const add=(url,name)=>{ F.push({url,name}); return F.length-1; }; PAGES.docs._files=F;
-    const btns=(url,name)=>{ const i=add(url,name); return `<div class="row"><button class="btn sm" data-fo="${i}">${icon('file')}เปิดดู</button><button class="btn g sm" data-fd="${i}">${icon('dl')}ดาวน์โหลด</button></div>`; };
+    const btns=(url,name)=>{ const i=add(url,name); return `<div class="row">${isPdf(url,name)||!/\.(xlsx?|docx?|csv|zip)$/i.test(name||'')?`<button class="btn sm" data-fo="${i}">${icon('file')}เปิดดู</button>`:''}<button class="btn g sm" data-fd="${i}">${icon('dl')}ดาวน์โหลด</button></div>`; };
     const row=(t,m,url,name,extra='')=>`<div class="item"><div><div class="t">${esc(t)}</div><div class="m">${esc(m)}</div></div><div class="row">${url?btns(url,name):'<span class="chip warn">ยังไม่มีไฟล์</span>'}${extra}</div></div>`;
     return `<div class="items">${p7.map(([k,t])=>row(t,'ใช้แนบการเบิกเงินสดย่อย (ในหน้าคำขอเบิก ระบบเติมยอดเงินให้อัตโนมัติ)',S.forms[k]||'',t+'.pdf')).join('')}
     ${row('ใบรับรองแทนใบเสร็จรับเงิน (แบบฟอร์มการเงิน) — ฉบับเปล่า','ในหน้าคำขอเบิก ระบบเติมรายการ ยอดเงิน และชื่อผู้ยื่นให้อัตโนมัติ · ผู้ยื่นเบิกต้องลงนาม',S.forms.cert||'forms/cert-receipt.pdf','ใบรับรองแทนใบเสร็จรับเงิน.pdf')}
     ${row('ตัวอย่างใบเสร็จรับเงินที่สมบูรณ์','ต้องมีเลขประจำตัวผู้เสียภาษีของผู้ขาย และจำนวนเงินทั้งตัวเลขและตัวหนังสือ · ถ้าโอนเงิน แนบสลิปพิมพ์ A4','forms/sample-receipt.pdf','ตัวอย่างใบเสร็จรับเงินที่สมบูรณ์.pdf')}
     ${row('เทมเพลตรายการคลัง (Excel)','สำหรับนักวิทยาศาสตร์ อัปโหลดรายการเข้าคลังของฉัน','forms/template-store.xlsx','MSL-เทมเพลต-รายการคลัง.xlsx')}
     ${DB.docs.map(d=>row(d.name,d.note||'',d.url,d.fileName||d.name,myRole()==='admin'?` <button class="btn sm g" data-ed="${d.id}">แก้ไข</button> <button class="btn sm d" data-del="${d.id}">ลบ</button>`:'')).join('')}</div>`; })()}`;
+  $('[data-man]').onclick=()=>viewPdf('forms/manual-msl-project.pdf','คู่มือการใช้งาน MSL-Project.pdf');
   $$('[data-fo]').forEach(b=>b.onclick=()=>{ const f=PAGES.docs._files[b.dataset.fo]; fileAction(f.url,f.name,'open'); });
   $$('[data-fd]').forEach(b=>b.onclick=()=>{ const f=PAGES.docs._files[b.dataset.fd]; fileAction(f.url,f.name,'download'); });
   if(myRole()!=='admin') return;
