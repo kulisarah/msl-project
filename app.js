@@ -381,7 +381,7 @@ function renderLogin(){
       <div class="f"><label for="lp">รหัสผ่าน</label><input id="lp" type="password" autocomplete="current-password" required></div>
       <button class="btn" style="width:100%;justify-content:center">เข้าสู่ระบบ</button>
       <p class="small muted">เข้าครั้งแรกใช้รหัสผ่าน 0000 แล้วระบบจะให้ตั้งรหัสผ่านใหม่</p>
-      <p style="margin:6px 0 0"><a href="#" id="forgot">ลืมรหัสผ่าน?</a></p></form>
+      <p style="margin:6px 0 0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><a href="#" id="forgot">ลืมรหัสผ่าน?</a><a href="forms/manual-msl-project.pdf" target="_blank" rel="noopener">คู่มือการใช้งาน (PDF)</a></p></form>
       ${demoList}<p class="foot">v${esc(CFG.VERSION)}</p></section></div>`;
   $('#lf').onsubmit = async e => { e.preventDefault(); const id=$('#le').value.trim().toLowerCase(), pw=$('#lp').value;
     if(DEMO){ const u=DB.users.find(x=>x.email.toLowerCase()===id||(x.studentId||'')===id); if(!u||u.pw!==pw){ toast('อีเมลหรือรหัสผ่านไม่ถูกต้อง'); return; } setSession(u); render(); return; }
@@ -830,6 +830,7 @@ PAGES.docs = el => {
   const g=myGroups()[0]; const S=DB.settings;
   const p7 = myRole()==='student'&&g ? [['p7_'+g.branch,'แบบ พ.7 ('+BRANCHES[g.branch]+') — ฉบับเปล่า']] : Object.keys(BRANCHES).map(b=>['p7_'+b,'แบบ พ.7 '+BRANCHES[b]+' — ฉบับเปล่า']);
   el.innerHTML=`<div class="head-row"><div><h1>เอกสารดาวน์โหลด</h1><p class="sub">แบบฟอร์มสำหรับการเบิกและการทำโครงงาน</p></div>${myRole()==='admin'?`<button class="btn" id="add">${icon('plus')}เพิ่มเอกสาร</button>`:''}</div>
+  <div class="card" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;border-color:var(--p300);background:var(--p50)"><img src="icons/icon-192.png" alt="" style="width:56px;height:56px;border-radius:14px"><div style="flex:1;min-width:220px"><div style="font-weight:700;font-size:18px;color:var(--p900)">คู่มือการใช้งาน MSL-Project</div><div class="small muted">ฉบับเล่ม 12 หน้า (PDF) · ติดตั้งแอป การใช้งานพื้นฐาน และขั้นตอนของทุกบทบาท</div></div><div class="row"><a class="btn" href="forms/manual-msl-project.pdf" target="_blank" rel="noopener">${icon('file')}เปิดอ่าน</a><a class="btn g" href="forms/manual-msl-project.pdf" download="คู่มือการใช้งาน MSL-Project.pdf">${icon('dl')}ดาวน์โหลด</a></div></div>
   <div class="items">${p7.map(([k,t])=>`<div class="item"><div><div class="t">${esc(t)}</div><div class="m">ใช้แนบการเบิกเงินสดย่อย (ในหน้าคำขอเบิก ระบบเติมยอดเงินให้อัตโนมัติ)</div></div><a class="btn g sm" href="${esc(S.forms[k]||'')}" download>${icon('dl')}ดาวน์โหลด</a></div>`).join('')}
   <div class="item"><div><div class="t">ใบรับรองแทนใบเสร็จรับเงิน (แบบฟอร์มการเงิน) — ฉบับเปล่า</div><div class="m">ในหน้าคำขอเบิก ระบบเติมรายการ ยอดเงิน และชื่อผู้ยื่นให้อัตโนมัติ · ผู้ยื่นเบิกต้องลงนาม</div></div><a class="btn g sm" href="${esc(S.forms.cert||'forms/cert-receipt.pdf')}" download>${icon('dl')}ดาวน์โหลด</a></div>
   <div class="item"><div><div class="t">ตัวอย่างใบเสร็จรับเงินที่สมบูรณ์</div><div class="m">ต้องมีเลขประจำตัวผู้เสียภาษีของผู้ขาย และจำนวนเงินทั้งตัวเลขและตัวหนังสือ · ถ้าโอนเงิน แนบสลิปพิมพ์ A4</div></div><a class="btn g sm" href="forms/sample-receipt.pdf" target="_blank" rel="noopener">${icon('dl')}เปิดดู</a></div>
@@ -952,6 +953,7 @@ PAGES.about = el => {
   el.innerHTML=`<h1>เกี่ยวกับระบบ</h1><div class="card"><p><b>MSL-Project</b> ระบบบริหารจัดการรายวิชาโครงงาน<br>ฝ่ายห้องปฏิบัติการวิทยาศาสตร์การแพทย์ ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี มหาวิทยาลัยวลัยลักษณ์</p>
   <p>เวอร์ชัน <b>${esc(CFG.VERSION)}</b> ${DEMO?'(โหมดทดลอง)':''}</p>
   <p class="small">พัฒนาโดย นางสาวยุวากร ศิริพิทยา นักวิทยาศาสตร์สาขาเภสัชศาสตร์ ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี มหาวิทยาลัยวลัยลักษณ์</p>
+  <p><a class="btn sm" href="forms/manual-msl-project.pdf" target="_blank" rel="noopener">${icon('file')}เปิดคู่มือการใช้งาน (PDF)</a></p>
   <p class="small muted">ติดตั้งเป็นแอป: บน Android/Chrome กดเมนู ⋮ → "ติดตั้งแอป" · บน iPhone/iPad (Safari) กดปุ่มแชร์ → "เพิ่มไปยังหน้าจอโฮม"</p></div>`;
 };
 
