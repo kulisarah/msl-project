@@ -193,3 +193,7 @@ td.act{white-space:nowrap}
 
 .entry{border:2px solid var(--o300);background:#fffaf3;border-radius:12px;padding:14px;margin-top:6px}
 tr.editing td{background:#fff3e0}
+
+.pwwrap{position:relative}
+.pwwrap input{width:100%;padding-right:70px}
+.pweye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:var(--p50,#f3eefc);color:var(--p700,#5b3ea8);font-weight:700;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:14px}

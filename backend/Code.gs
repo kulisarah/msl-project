@@ -18,7 +18,7 @@ function setup(){
   if(!ADMIN_EMAIL||ADMIN_EMAIL==='admin@example.com') throw new Error('ใส่อีเมลผู้ดูแลระบบใน ADMIN_EMAIL ก่อนรัน setup()');
   const ss = SpreadsheetApp.getActive();
   TABLES.forEach(n => { if(!ss.getSheetByName(n)){ const sh=ss.insertSheet(n); sh.appendRow(['id','updated','json']); sh.setFrozenRows(1); } });
-  [['sessions',['token','uid','expires','device']],['seq',['key','n']],['settings',['json']],['pushTokens',['token','uid','updated','ua']]].forEach(([n,h])=>{ if(!ss.getSheetByName(n)){ const sh=ss.insertSheet(n); sh.appendRow(h); sh.setFrozenRows(1); } });
+  [['resets',['token','uid','expires']],['sessions',['token','uid','expires','device']],['seq',['key','n']],['settings',['json']],['pushTokens',['token','uid','updated','ua']]].forEach(([n,h])=>{ if(!ss.getSheetByName(n)){ const sh=ss.insertSheet(n); sh.appendRow(h); sh.setFrozenRows(1); } });
   const def=ss.getSheetByName('Sheet1')||ss.getSheetByName('ชีต1'); if(def&&ss.getSheets().length>1) ss.deleteSheet(def);
   if(!sheet_('settings').getRange(2,1).getValue()) saveSettings_(defaultSettings_());
   const users=readTable_('users');
@@ -78,6 +78,27 @@ function sessionUser_(token){ if(!token) return null; const sh=sheet_('sessions'
 function dropSession_(token){ const sh=sheet_('sessions'); const last=sh.getLastRow(); if(last<2) return; const v=sh.getRange(2,1,last-1,1).getValues(); for(let i=v.length-1;i>=0;i--) if(v[i][0]===token) sh.deleteRow(i+2); }
 function dropUserSessions_(uid){ const sh=sheet_('sessions'); const last=sh.getLastRow(); if(last<2) return; const v=sh.getRange(2,1,last-1,2).getValues(); for(let i=v.length-1;i>=0;i--) if(v[i][1]===uid) sh.deleteRow(i+2); }
 
+/* ---------- ลืมรหัสผ่าน: ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่อีเมลที่ลงทะเบียน (ลิงก์ใช้ได้ 1 ชั่วโมง ครั้งเดียว) ---------- */
+function resetSheet_(){ let sh=sheet_('resets'); if(!sh){ sh=SpreadsheetApp.getActive().insertSheet('resets'); sh.appendRow(['token','uid','expires']); } return sh; }
+function forgot_(email,app){
+  if(!email) throw new Error('กรอกอีเมลที่ลงทะเบียนไว้');
+  const u=readTable_('users').find(x=>x.email&&String(x.email).toLowerCase()===email); if(!u) return; // ไม่บอกว่ามีอีเมลนี้หรือไม่
+  const sh=resetSheet_(); const last=sh.getLastRow(); const rows=last<2?[]:sh.getRange(2,1,last-1,3).getValues();
+  const recent=rows.find(r=>r[1]===u.id&&new Date(r[2]).getTime()-Date.now()>55*60e3); if(recent) return; // ขอซ้ำภายใน 5 นาที ไม่ส่งซ้ำ
+  for(let i=rows.length-1;i>=0;i--) if(rows[i][1]===u.id||new Date(rows[i][2])<new Date()) sh.deleteRow(i+2);
+  const t=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,''); sh.appendRow([t,u.id,new Date(Date.now()+3600e3)]);
+  const base=/^https:\/\/[\w.-]+\/[\w.\/-]*$/.test(app)?app:(PropertiesService.getScriptProperties().getProperty('APP_URL')||'https://kulisarah.github.io/msl-project/');
+  const link=base.replace(/[#?].*$/,'')+'#/reset/'+t;
+  MailApp.sendEmail({to:u.email,name:'MSL-Project',subject:'[MSL-Project] ตั้งรหัสผ่านใหม่',body:`เรียน ${u.name}\n\nมีการขอตั้งรหัสผ่านใหม่สำหรับบัญชี MSL-Project ของคุณ\nกดลิงก์นี้เพื่อตั้งรหัสผ่านใหม่ (ใช้ได้ภายใน 1 ชั่วโมง และใช้ได้ครั้งเดียว)\n\n${link}\n\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้ตามปกติ\n\n— MSL-Project ฝ่ายห้องปฏิบัติการวิทยาศาสตร์การแพทย์`});
+}
+function resetPw_(t,pw){
+  if(pw.length<6) throw new Error('รหัสผ่านต้องมีอย่างน้อย 6 ตัว');
+  const sh=resetSheet_(); const last=sh.getLastRow(); const rows=last<2?[]:sh.getRange(2,1,last-1,3).getValues(); const i=rows.findIndex(r=>r[0]===t);
+  if(!t||i<0||new Date(rows[i][2])<new Date()) throw new Error('ลิงก์หมดอายุหรือใช้ไปแล้ว กรุณากด "ลืมรหัสผ่าน" อีกครั้ง');
+  const u=readTable_('users').find(x=>x.id===rows[i][1]); sh.deleteRow(i+2); if(!u) throw new Error('ไม่พบบัญชีผู้ใช้');
+  u.pwHash=hash_(pw); u.mustChange=false; writeRow_('users',u); dropUserSessions_(u.id);
+}
+
 /* ---------- push (Firebase Cloud Messaging) ---------- */
 function pushReg_(uid,token,ua){ if(!token) return; const sh=sheet_('pushTokens'); const last=sh.getLastRow(); const v=last<2?[]:sh.getRange(2,1,last-1,1).getValues().map(r=>r[0]); const i=v.indexOf(token);
   if(i>=0) sh.getRange(i+2,1,1,4).setValues([[token,uid,new Date(),String(ua||'').slice(0,120)]]); else sh.appendRow([token,uid,new Date(),String(ua||'').slice(0,120)]); }
@@ -107,6 +128,8 @@ function handle_(p){
   if(p.action==='login'){ const id=String(p.login||'').toLowerCase().trim(); if(!id) throw new Error('กรอกอีเมลหรือรหัสนักศึกษา');
     const u=readTable_('users').find(x=>(x.email&&String(x.email).toLowerCase()===id)||(x.studentId&&String(x.studentId)===id));
     if(!u||u.pwHash!==hash_(p.password||'')) throw new Error('อีเมลหรือรหัสผ่านไม่ถูกต้อง'); return {uid:u.id, token:newSession_(u.id,p.device)}; }
+  if(p.action==='forgot'){ forgot_(String(p.email||'').toLowerCase().trim(), String(p.app||'')); return {}; }
+  if(p.action==='reset'){ resetPw_(String(p.reset||''), String(p.password||'')); return {}; }
   const me=sessionUser_(p.token); if(!me) throw new Error('auth: กรุณาเข้าสู่ระบบใหม่');
   const roles=(me.roles&&me.roles.length)?me.roles:[me.role]; me.has=r=>roles.indexOf(r)>=0;
   const staffRoles=['admin','sci','head','exec','staff','scistaff'], isStaff=roles.some(r=>staffRoles.indexOf(r)>=0);

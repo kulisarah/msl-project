@@ -314,6 +314,7 @@ function badgeFor(k){
 }
 function avatar(u, cls=''){ return `<div class="avatar ${cls}">${u.photo?`<img src="${u.photo}" alt="">`:esc((u.name||'?').replace(/^(นาย|นางสาว|นาง|ผศ\.ดร\.|รศ\.ดร\.|อาจารย์ ดร\.|อาจารย์|ดร\.)/,'').trim().charAt(0))}</div>`; }
 function render(){
+  const rs=location.hash.match(/^#\/reset\/([A-Za-z0-9]+)/); if(rs){ renderReset(rs[1]); return; }
   if(!ME){ renderLogin(); return; }
   if(ME.mustChange){ renderForceChange(); return; }
   const page = (location.hash.slice(2)||'home').split('/')[0];
@@ -379,13 +380,34 @@ function renderLogin(){
       <form id="lf"><div class="f"><label for="le">อีเมล / รหัสนักศึกษา</label><input id="le" type="text" autocomplete="username" required></div>
       <div class="f"><label for="lp">รหัสผ่าน</label><input id="lp" type="password" autocomplete="current-password" required></div>
       <button class="btn" style="width:100%;justify-content:center">เข้าสู่ระบบ</button>
-      <p class="small muted">เข้าครั้งแรกใช้รหัสผ่าน 0000 แล้วระบบจะให้ตั้งรหัสผ่านใหม่</p></form>
+      <p class="small muted">เข้าครั้งแรกใช้รหัสผ่าน 0000 แล้วระบบจะให้ตั้งรหัสผ่านใหม่</p>
+      <p style="margin:6px 0 0"><a href="#" id="forgot">ลืมรหัสผ่าน?</a></p></form>
       ${demoList}<p class="foot">v${esc(CFG.VERSION)}</p></section></div>`;
   $('#lf').onsubmit = async e => { e.preventDefault(); const id=$('#le').value.trim().toLowerCase(), pw=$('#lp').value;
     if(DEMO){ const u=DB.users.find(x=>x.email.toLowerCase()===id||(x.studentId||'')===id); if(!u||u.pw!==pw){ toast('อีเมลหรือรหัสผ่านไม่ถูกต้อง'); return; } setSession(u); render(); return; }
     try{ const r=await api('login',{login:id,password:pw,device:navigator.userAgent}); localStorage.setItem(LS_SES, JSON.stringify({uid:r.uid, token:r.token, role:null})); await Store.load(); const u=DB.users.find(x=>x.id===r.uid); if(!u) throw new Error('ไม่พบบัญชีผู้ใช้'); setSession(u, r.token); render(); PUSH.refresh(); }catch(err){ toast('เข้าสู่ระบบไม่สำเร็จ: '+err.message); } };
   $$('[data-demo]').forEach(b=>b.onclick=()=>{ const u=user(b.dataset.demo); setSession(u,'',b.dataset.r); location.hash='#/home'; render(); });
+  $('#forgot').onclick=e=>{ e.preventDefault(); forgotDialog($('#le').value.trim()); };
 }
+function forgotDialog(pre){
+  if(DEMO){ toast('โหมดทดลองไม่มีการส่งอีเมล — ใช้รหัสผ่าน 0000'); return; }
+  const m=modal('ลืมรหัสผ่าน',`<p style="margin-top:0">กรอกอีเมลที่ลงทะเบียนไว้ ระบบจะส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่อีเมลนั้น (ลิงก์ใช้ได้ 1 ชั่วโมง)</p><div class="f"><label>อีเมล</label><input id="fe" type="email" autocomplete="email" value="${esc(/@/.test(pre||'')?pre:'')}"></div><p class="small muted">นักศึกษาที่เข้าระบบด้วยรหัสนักศึกษา ให้กรอกอีเมลที่ลงทะเบียนไว้กับระบบ ถ้าจำไม่ได้ ติดต่อนักวิทยาศาสตร์หรือผู้ดูแลระบบ</p>`,{foot:`<button class="btn g" data-no>ยกเลิก</button><button class="btn" data-ok>ส่งลิงก์</button>`});
+  $('#fe',m.el).focus(); $('[data-no]',m.el).onclick=()=>m.close();
+  $('[data-ok]',m.el).onclick=async e=>{ const v=$('#fe',m.el).value.trim(); if(!/^\S+@\S+\.\S+$/.test(v)){ toast('กรอกอีเมลให้ถูกต้อง'); return; } e.target.disabled=true;
+    try{ await api('forgot',{email:v, app:location.origin+location.pathname}); m.close(); modal('ส่งลิงก์แล้ว',`<p style="margin-top:0">ถ้า <b>${esc(v)}</b> ลงทะเบียนไว้ในระบบ จะได้รับอีเมล "[MSL-Project] ตั้งรหัสผ่านใหม่" ภายในไม่กี่นาที</p><p class="small muted">ไม่เห็นอีเมล ให้ดูในโฟลเดอร์สแปม/ถังขยะ ขอลิงก์ใหม่ได้หลังผ่านไป 5 นาที</p>`); }catch(err){ toast(err.message); e.target.disabled=false; } };
+}
+function renderReset(token){
+  $('#app').innerHTML=`<div class="login"><section class="art"><div><h1>ตั้งรหัสผ่านใหม่</h1><p>ตั้งรหัสผ่านใหม่สำหรับบัญชี MSL-Project ของคุณ</p></div><small>MSL-Project</small></section>
+  <section class="form"><h2>ตั้งรหัสผ่านใหม่</h2><form id="rf"><div class="f"><label>รหัสผ่านใหม่ (อย่างน้อย 6 ตัว)</label><input id="r1" type="password" minlength="6" required autocomplete="new-password"></div><div class="f"><label>ยืนยันรหัสผ่านใหม่</label><input id="r2" type="password" required autocomplete="new-password"></div><button class="btn">บันทึกรหัสผ่านใหม่</button></form><p class="foot">v${esc(CFG.VERSION)}</p></section></div>`;
+  $('#rf').onsubmit=async e=>{ e.preventDefault(); const a=$('#r1').value,b=$('#r2').value; if(a.length<6){toast('รหัสผ่านต้องมีอย่างน้อย 6 ตัว');return;} if(a!==b){toast('รหัสผ่านไม่ตรงกัน');return;}
+    const btn=$('#rf button.btn'); btn.disabled=true;
+    try{ await api('reset',{reset:token,password:a}); localStorage.removeItem(LS_SES); ME=null; toast('ตั้งรหัสผ่านใหม่แล้ว — เข้าสู่ระบบด้วยรหัสใหม่'); history.replaceState(null,'',location.pathname+'#/home'); await Store.load(); render(); }catch(err){ toast(err.message); btn.disabled=false; } };
+}
+/* ปุ่มแสดง/ซ่อนรหัสผ่าน ใส่ให้ทุกช่องรหัสผ่านอัตโนมัติ */
+function addPwToggle(inp){ if(inp.dataset.pwt) return; inp.dataset.pwt='1'; const w=document.createElement('div'); w.className='pwwrap'; inp.parentNode.insertBefore(w,inp); w.appendChild(inp);
+  const b=document.createElement('button'); b.type='button'; b.className='pweye'; b.textContent='แสดง'; b.setAttribute('aria-label','แสดงรหัสผ่าน');
+  b.onclick=()=>{ const show=inp.type==='password'; inp.type=show?'text':'password'; b.textContent=show?'ซ่อน':'แสดง'; b.setAttribute('aria-label',show?'ซ่อนรหัสผ่าน':'แสดงรหัสผ่าน'); inp.focus(); }; w.appendChild(b); }
+new MutationObserver(()=>document.querySelectorAll('input[type=password]:not([data-pwt])').forEach(addPwToggle)).observe(document.documentElement,{childList:true,subtree:true});
 function renderForceChange(){
   $('#app').innerHTML = `<div class="login"><section class="art"><div><h1>ตั้งรหัสผ่านใหม่</h1><p>เพื่อความปลอดภัย กรุณาเปลี่ยนรหัสผ่านเริ่มต้นก่อนใช้งาน</p></div><small>MSL-Project</small></section>
   <section class="form"><h2>สวัสดี ${esc(ME.name)}</h2><form id="cf"><div class="f"><label>รหัสผ่านใหม่ (อย่างน้อย 6 ตัว)</label><input id="p1" type="password" minlength="6" required autocomplete="new-password"></div><div class="f"><label>ยืนยันรหัสผ่านใหม่</label><input id="p2" type="password" required autocomplete="new-password"></div><button class="btn">บันทึกและเข้าใช้งาน</button> ${DEMO?'<button type="button" class="btn g" data-skip>ข้าม (โหมดทดลอง)</button>':''}</form></section></div>`;
