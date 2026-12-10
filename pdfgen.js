@@ -63,55 +63,60 @@ function claimsInTerm(c){
 const fmt = n => money(n);
 const fileSafe = s => String(s).replace(/[^\w฀-๿.\- ]+/g,'_');
 
+class DryDoc{ constructor(){ this.W=595.28; this.H=841.89; this.over=false; }
+  async text(t,x,yb,{size=12,bold=false,maxW=0}={}){ t=String(t??''); if(!t) return 0; let s=size; if(maxW){ while(s>7&&measure(t,s,bold)>maxW) s-=0.25; } return measure(t,s,bold); }
+  async field(){ } dots(){ } line(){ } rect(){ } addPage(){ this.over=true; } }
 const PDFGEN = {
   /* ---------- ใบปะหน้า (ใบสรุปขอเบิก) ---------- */
   async cover(c){
+    // ปรับขนาดตัวอักษร/ระยะบรรทัดอัตโนมัติให้ใบปะหน้าอยู่ใน 1 แผ่นเสมอ
+    let k=1; for(const kk of [1,.96,.92,.88,.84,.8,.76,.72,.68,.64,.6,.56,.52]){ k=kk; const dry=new DryDoc(); await PDFGEN._cover(dry,c,kk); if(!dry.over) break; }
+    const D=await Doc.create(); D.addPage(); await PDFGEN._cover(D,c,k);
+    await D.save(fileSafe(`${c.ref}_ใบปะหน้า.pdf`));
+  },
+  async _cover(D,c,k){
     const g=group(c.groupId), S=DB.settings, course=S.courses[g.branch]||{name:'',code:''}, p=periodOf(c.createdAt);
-    const D=await Doc.create(); D.addPage();
-    const fs=12, L=43, R=552;
+    const fs=12*k, L=43, R=552, step0=26*k, BOTTOM=D.H-24;
     await D.text(c.ref, R, 28, {size:10, align:'right', color:'#333'});
-    await D.text('ใบสรุปขอเบิกค่าใช้จ่ายในการทำ โครงงาน/ปัญหาพิเศษ/ภาคนิพนธ์', D.W/2, 58, {size:14, bold:true, align:'center'});
-    // ภาคการศึกษา ... ปีการศึกษา ...
-    const lw1=measure('ภาคการศึกษา',14,true), lw2=measure('ปีการศึกษา',14,true), cx=D.W/2, tot=lw1+60+12+lw2+80, sx=cx-tot/2;
-    await D.text('ภาคการศึกษา',sx,84,{size:14,bold:true}); D.dots(sx+lw1+3,sx+lw1+60,84); await D.text(String(p.term),sx+lw1+31,82.5,{size:13,bold:true,align:'center',color:'#000'});
-    const sx2=sx+lw1+72; await D.text('ปีการศึกษา',sx2,84,{size:14,bold:true}); D.dots(sx2+lw2+3,sx2+lw2+80,84); await D.text(String(p.ay),sx2+lw2+41,82.5,{size:13,bold:true,align:'center',color:'#000'});
-    let y=112; const step0=26;
+    const yT=50+8*k;
+    await D.text('ใบสรุปขอเบิกค่าใช้จ่ายในการทำ โครงงาน/ปัญหาพิเศษ/ภาคนิพนธ์', D.W/2, yT, {size:14*k, bold:true, align:'center'});
+    const yP=yT+26*k, hs=14*k;
+    const lw1=measure('ภาคการศึกษา',hs,true), lw2=measure('ปีการศึกษา',hs,true), cx=D.W/2, tot=lw1+60+12+lw2+80, sx=cx-tot/2;
+    await D.text('ภาคการศึกษา',sx,yP,{size:hs,bold:true}); D.dots(sx+lw1+3,sx+lw1+60,yP); await D.text(String(p.term),sx+lw1+31,yP-1.5,{size:13*k,bold:true,align:'center',color:'#000'});
+    const sx2=sx+lw1+72; await D.text('ปีการศึกษา',sx2,yP,{size:hs,bold:true}); D.dots(sx2+lw2+3,sx2+lw2+80,yP); await D.text(String(p.ay),sx2+lw2+41,yP-1.5,{size:13*k,bold:true,align:'center',color:'#000'});
+    let y=yP+28*k;
     await D.field('ชื่อวิชา', course.name, L, 330, y, {size:fs}); await D.field('รหัสวิชา', course.code, 336, R, y, {size:fs});
     y+=step0;
-    // project title (wraps)
     const tl='ชื่อโครงงาน/ปัญหาพิเศษ/ภาคนิพนธ์ เรื่อง'; const tw=measure(tl,fs);
     let lines=wrapThai(g.title,fs,false,R-(L+tw+10)); if(lines.length>1){ const first=lines[0]; const rest=wrapThai(g.title.slice(first.length).trim(),fs,false,R-L-8); lines=[first,...rest]; }
     await D.field(tl, lines[0], L, R, y, {size:fs});
-    for(const ln of lines.slice(1)){ y+=step0-4; await D.field('', ln, L, R, y, {size:fs}); }
+    for(const ln of lines.slice(1)){ y+=step0-4*k; await D.field('', ln, L, R, y, {size:fs}); }
     y+=step0;
     const n=g.members.length, per=S.budgetPerStudent, total=per*n;
     await D.field('จำนวนนักศึกษาที่ทำโครงงาน', String(n), L, 222, y, {size:fs, valueAlign:'center', after:'คน'});
     await D.field('จำนวนเงินที่สามารถเบิกได้/คน/ภาคการศึกษา', fmt(per), 228, R, y, {size:fs, valueAlign:'center', after:'บาท'});
     y+=step0;
-    // claim slots
     const list=claimsInTerm(c); const slots=Math.max(3,list.length);
     const amt=i=>{ const x=list[i]; if(!x) return ''; return fmt(x.status==='transferred'?x.transferredAmount:claimTotal(x)); };
     await D.field('รวมเป็นเงินทั้งสิ้นที่สามารถเบิกได้', fmt(total), L, 296, y, {size:fs, valueAlign:'center', after:'บาท'});
     await D.field('ขอเบิกครั้งที่ 1  จำนวน', amt(0), 304, R-30, y, {size:fs, valueAlign:'center', after:'บาท', bold:list[0]&&list[0].id===c.id});
     for(let i=1;i<slots;i+=2){
       y+=step0;
-      await D.field(`ขอเบิกครั้งที่ ${i+1}  จำนวน`, amt(i), L, 230, y, {size:fs, valueAlign:'center', after:'บาท'});
-      if(i+1<slots) await D.field(`ขอเบิกครั้งที่ ${i+2}  จำนวน`, amt(i+1), 304, R-30, y, {size:fs, valueAlign:'center', after:'บาท'});
+      await D.field(`ขอเบิกครั้งที่ ${i+1}  จำนวน`, amt(i), L, 230, y, {size:fs, valueAlign:'center', after:'บาท', bold:list[i]&&list[i].id===c.id});
+      if(i+1<slots) await D.field(`ขอเบิกครั้งที่ ${i+2}  จำนวน`, amt(i+1), 304, R-30, y, {size:fs, valueAlign:'center', after:'บาท', bold:list[i+1]&&list[i+1].id===c.id});
     }
     y+=step0;
     await D.text('ชื่อนักศึกษาที่ทำโครงงาน/ปัญหาพิเศษ/ภาคนิพนธ์', L, y, {size:fs});
     const bx=356, bw=R-bx+4; const uw=await D.text('มีรายละเอียดดังนี้', bx+4, y, {size:fs, bold:true}); D.line(bx+4,y+2.5,bx+4+uw,y+2.5,0.6);
-    // rows: students (left) and categories (right box)
     const studs=g.members.map(user); const cats=S.categories;
     const catAmt={}; c.lines.forEach(l=>{catAmt[l.category]=(catAmt[l.category]||0)+(Number(l.amount)||0);});
     const leftRows=studs.length+2, rightRows=cats.length;
-    const reserve = 50+92+157; // bank + signatures + remarks
-    let step=Math.max(17, Math.min(24, (D.H-40-reserve-(y+8))/Math.max(leftRows,rightRows)));
-    const top=y+8; let ly=top+step-6;
-    D.rect(bx,top,bw,rightRows*step+6);
-    for(let i=0;i<rightRows;i++){ const yy=top+(i+1)*step-4; const v=catAmt[cats[i]]; await D.field('- '+cats[i], v?fmt(v):'-', bx+6, R-2, yy, {size:fs-0.5, valueAlign:'right', after:'บาท'}); }
+    const remH=10*15*k, reserve = 2*step0+14*k + 80*k + remH + 8;
+    const step=Math.max(15*k, Math.min(24*k, (BOTTOM-reserve-(y+8))/Math.max(leftRows,rightRows)));
+    const top=y+8; let ly=top+step-6*k;
+    D.rect(bx,top,bw,rightRows*step+6*k);
+    for(let i=0;i<rightRows;i++){ const yy=top+(i+1)*step-4*k; const v=catAmt[cats[i]]; await D.field('- '+cats[i], v?fmt(v):'-', bx+6, R-2, yy, {size:fs-0.5*k, valueAlign:'right', after:'บาท'}); }
     for(let i=0;i<studs.length;i++){ const s=studs[i];
-      if(ly>D.H-40){ D.addPage(); ly=50; }
       await D.text(String(i+1), L+14, ly, {size:fs, align:'right'});
       await D.field('', s.name, L+18, 228, ly, {size:fs});
       await D.field('รหัส', s.studentId||'', 236, 349, ly, {size:fs, valueAlign:'center'});
@@ -119,20 +124,16 @@ const PDFGEN = {
     const co=user(c.coordinatorId||g.coordinatorId);
     await D.field('ชื่อนักศึกษาผู้ประสานงาน', co.name||'', L, 349, ly, {size:fs}); ly+=step;
     await D.field('เบอร์ติดต่อ', (c.coordinatorPhone!=null&&c.coordinatorPhone!=='')?c.coordinatorPhone:(co.phone||''), L, 230, ly, {size:fs}); ly+=step;
-    y=Math.max(ly-step, top+rightRows*step+6)+step+4;
-    const need=(h)=>{ if(y+h>D.H-22){ D.addPage(); y=60; } };
-    need(52);
+    y=Math.max(ly-step, top+rightRows*step+6*k)+step+4*k;
     await D.field('กรณีไม่สามารถมารับเงินสดได้ ขอให้โอนผ่านธนาคาร', c.bank.bank, L, 420, y, {size:fs}); y+=step0;
-    await D.field('ชื่อบัญชี', c.bank.name, L, 300, y, {size:fs}); await D.field('หมายเลขบัญชี', c.bank.no, 306, R, y, {size:fs}); y+=step0+14;
-    need(92);
+    await D.field('ชื่อบัญชี', c.bank.name, L, 300, y, {size:fs}); await D.field('หมายเลขบัญชี', c.bank.no, 306, R, y, {size:fs}); y+=step0+14*k;
     for(const [cx2,name,role] of [[150,uname(g.advisorId),'อาจารย์ที่ปรึกษา'],[410,uname(g.sciId),'นักวิทยาศาสตร์']]){
-      D.dots(cx2-80,cx2+80,y); await D.text(`(${name})`, cx2, y+19, {size:fs, align:'center', maxW:200}); await D.text(role, cx2, y+37, {size:fs, align:'center'}); await D.text('........ /........ /........', cx2, y+55, {size:fs, align:'center'});
+      D.dots(cx2-80,cx2+80,y); await D.text(`(${name})`, cx2, y+19*k, {size:fs, align:'center', maxW:200}); await D.text(role, cx2, y+37*k, {size:fs, align:'center'}); await D.text('........ /........ /........', cx2, y+55*k, {size:fs, align:'center'});
     }
-    y+=80;
-    need(153);
+    y+=80*k;
     const rem=[['หมายเหตุ','1.ค่าใช้จ่ายเบิกได้เฉพาะ ค่าวัสดุ อุปกรณ์ สารเคมี วัตถุดิบ ตัวอย่างอาหาร ค่าน้ำมันรถ ค่าถ่ายเอกสาร'],['','ส่วนค่าคู่มือต่าง ๆ ค่าที่พัก ค่าใช้จ่ายเกี่ยวกับการถ่ายรูป ไม่สามารถเบิกได้'],['','2.หลักฐานค่าใช้จ่ายที่สามารถนำมาเบิกเงิน ได้แก่'],['','2.1 ใบเสร็จรับเงิน/บิลเงินสด จะต้องมีชื่อที่อยู่และเลขประจำตัวผู้เสียภาษีของผู้ขาย'],['','ชื่อที่อยู่ของผู้ซื้อ(ในนามมหาวิทยาลัยวลัยลักษณ์) วันที่ เล่มที่ เลขที่ รายการสินค้า'],['','จำนวนเงินเป็นตัวเลขและตัวหนังสือ ลายมือชื่อผู้รับเงิน หากมีไม่ครบให้ใช้ใบรับรองแทนใบเสร็จแนบประกอบ'],['','2.2 ใบสำคัญรับเงิน (แนบสำเนาบัตรผู้รับเงิน) และใบรับรองแทนใบเสร็จ (แบบฟอร์มการเงิน ผู้ยื่นเบิกลงนาม)'],['','2.3 หลักฐานอื่น ๆ ถ้ามี เช่น ใบกำกับภาษี ใบส่งของ'],['','2.4 กรณีไม่ได้ชำระเป็นเงินสด ให้แนบสลิปการโอนเงินไปยังผู้ขาย พิมพ์ลงกระดาษ A4'],['','3.บิลที่มีขนาดเล็กกว่า A4 ให้แปะลงบนกระดาษ A4 และห้ามใช้กระดาษ Reuse']];
-    for(const [h,t] of rem){ if(h){ const w=await D.text(h,L,y,{size:11,bold:true}); D.line(L,y+2.5,L+w,y+2.5,0.6); } await D.text(t,L+52,y,{size:11,maxW:R-L-52}); y+=15; }
-    await D.save(fileSafe(`${c.ref}_ใบปะหน้า.pdf`));
+    for(const [h,t] of rem){ if(h){ const w=await D.text(h,L,y,{size:11*k,bold:true}); D.line(L,y+2.5,L+w,y+2.5,0.6); } await D.text(t,L+52,y,{size:11*k,maxW:R-L-52}); y+=15*k; }
+    if(y-15*k>D.H-18) D.over=true;
   },
 
   /* ---------- พ.7: stamp amount on the original form ---------- */
