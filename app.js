@@ -71,7 +71,7 @@ const IC = {
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   out:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
-  plus:'<path d="M12 5v14M5 12h14"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',check:'<path d="M20 6 9 17l-5-5"/>',
   dl:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
   up:'<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
@@ -222,10 +222,13 @@ function myBranches(){ if(!ME) return []; const r=myRole();
   return Object.keys(BRANCHES).filter(b=>s.has(b)); }
 function curBr(){ let v='all'; try{ v=localStorage.getItem('msl_brf')||'all'; }catch(e){} return myBranches().includes(v)?v:'all'; }
 const brOk = br => { const c=curBr(); return c==='all'||br===c; };
-const brOkG = gid => brOk((group(gid)||{}).branch);
-function myGroupsF(){ return myGroups().filter(g=>brOk(g.branch)); }
-function brFilterBar(){ const bs=myBranches(); if(bs.length<2) return ''; const c=curBr();
-  return `<div class="brf"><span class="small muted">กรองตามสาขา</span><div class="tabs" style="margin:0">${[['all','ทุกสาขา'],...bs.map(b=>[b,BRANCHES[b]])].map(([k,t])=>`<button data-brf="${k}" class="${c===k?'on':''}">${esc(t)}</button>`).join('')}</div></div>`; }
+function curGr(){ let v='all'; try{ v=localStorage.getItem('msl_grf')||'all'; }catch(e){} return myGroups().some(g=>g.id===v&&brOk(g.branch))?v:'all'; }
+const brOkG = gid => brOk((group(gid)||{}).branch) && (curGr()==='all'||gid===curGr());
+function myGroupsF(){ return myGroups().filter(g=>brOkG(g.id)); }
+function brFilterBar(){ const bs=myBranches(), c=curBr(), gs=myGroups().filter(g=>brOk(g.branch)), cg=curGr();
+  if(bs.length<2&&gs.length<2) return '';
+  return `<div class="brf">${bs.length>1?`<span class="small muted">สาขา</span><div class="tabs" style="margin:0">${[['all','ทุกสาขา'],...bs.map(b=>[b,BRANCHES[b]])].map(([k,t])=>`<button data-brf="${k}" class="${c===k?'on':''}">${esc(t)}</button>`).join('')}</div>`:''}
+  ${gs.length>1?`<span class="small muted" style="margin-left:${bs.length>1?'6px':'0'}">กลุ่ม</span><select data-grf style="max-width:420px;flex:1;min-width:220px"><option value="all">ทุกกลุ่ม (${gs.length})</option>${gs.slice().sort((x,y)=>String(x.code).localeCompare(String(y.code))).map(g=>`<option value="${g.id}" ${g.id===cg?'selected':''}>${esc(g.code)} · ${esc(g.title.length>60?g.title.slice(0,60)+'…':g.title)}</option>`).join('')}</select>${cg!=='all'?'<button class="btn sm g" data-grx>ล้างตัวกรองกลุ่ม</button>':''}`:''}</div>`; }
 function myGroups(){
   if(!ME) return [];
   if(['admin','exec','head'].includes(myRole())) return DB.groups;
@@ -344,7 +347,7 @@ function render(){
   if(DEMO){ $('[data-switch]').onclick=()=>{ setSession(null); render(); }; $('[data-reset]').onclick=async()=>{ if(await confirmBox('ล้างข้อมูลทดลอง','ข้อมูลทดลองทั้งหมดในเครื่องนี้จะถูกรีเซ็ตเป็นค่าเริ่มต้น','ล้างข้อมูล')){ DB=seed(); Store.persist(); setSession(null); render(); toast('รีเซ็ตข้อมูลทดลองแล้ว'); } }; }
   const el=$('#page'); const parts=location.hash.slice(2).split('/');
   try{ (PAGES[cur]||PAGES.home)(el, parts.slice(1));
-    if(['home','groups','reports','loans','claims','returns','training'].includes(cur||'home')&&!parts.slice(1).filter(Boolean).length){ const bar=brFilterBar(); if(bar){ const at=$('.head-row',el)||$('.sub',el); at?at.insertAdjacentHTML('afterend',bar):el.insertAdjacentHTML('afterbegin',bar); $$('[data-brf]',el).forEach(b=>b.onclick=()=>{ try{localStorage.setItem('msl_brf',b.dataset.brf);}catch(e){} rerender(); }); } }
+    if(['home','groups','reports','loans','claims','returns','training'].includes(cur||'home')&&!parts.slice(1).filter(Boolean).length){ const bar=brFilterBar(); if(bar){ const at=$('.head-row',el)||$('.sub',el); at?at.insertAdjacentHTML('afterend',bar):el.insertAdjacentHTML('afterbegin',bar); $$('[data-brf]',el).forEach(b=>b.onclick=()=>{ try{localStorage.setItem('msl_brf',b.dataset.brf);}catch(e){} rerender(); }); const gf=$('[data-grf]',el); if(gf) gf.onchange=()=>{ try{localStorage.setItem('msl_grf',gf.value);}catch(e){} rerender(); }; const gx=$('[data-grx]',el); if(gx) gx.onclick=()=>{ try{localStorage.setItem('msl_grf','all');}catch(e){} rerender(); }; } }
   }catch(e){ console.error(e); el.innerHTML=`<div class="card">เกิดข้อผิดพลาด: ${esc(e.message)}</div>`; }
   $('.content')&&$('.content').classList.toggle('wide',cur==='reports');
   el.insertAdjacentHTML('beforeend',`<div class="foot">MSL-Project v${esc(CFG.VERSION)} · ฝ่ายห้องปฏิบัติการวิทยาศาสตร์การแพทย์ ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี มหาวิทยาลัยวลัยลักษณ์ · <a href="#/about">เกี่ยวกับระบบ</a></div>`);
@@ -566,25 +569,27 @@ function claimEditor(el, c){
   c = c ? JSON.parse(JSON.stringify(c)) : {id:uid('c'),ref:'',groupId:gs[0].id,claimantId:ME.id,status:'draft',createdAt:nowIso(),bank:{bank:'',name:ME.name,no:''},lines:[],approvedAmount:null,transferredAmount:0,checks:[],history:[]};
   const cats=DB.settings.categories;
   const blank=()=>({id:uid('l'),pay:'cash',docType:'full',category:cats[0],date:new Date().toISOString().slice(0,10),vendor:'',book:'',amount:0,uniRef:''});
-  if(!c.lines.length) c.lines.push(blank());
+  let ed = (isNew&&!c.lines.length) ? {idx:-1,l:blank()} : null;
   if(!c.coordinatorId){ const g0=group(c.groupId); c.coordinatorId = g0.members.includes(c.claimantId)?c.claimantId:g0.members[0]; }
   const draw=()=>{
     const g=group(c.groupId), b=budget(g);
     el.innerHTML=`<a href="#/claims${isNew?'':'/'+c.id}" class="small">← กลับ</a><h1>${isNew?'ยื่นเบิกเงินสดย่อย':(sciMode?'ตรวจ/แก้ไขรายการ':'แก้ไขคำขอเบิก')}</h1><p class="sub">${c.ref?esc(c.ref)+' · ':''}กลุ่ม ${esc(g.code)} · งบคงเหลือ ${money(b.left)} บาท (รอเบิกอยู่ ${money(b.pending)} บาท)</p>
     ${isNew&&gs.length>1?`<div class="f" style="max-width:420px"><label>กลุ่มโครงงาน</label><select id="grp">${gs.map(x=>`<option value="${x.id}" ${x.id===c.groupId?'selected':''}>${esc(x.code)} — ${esc(x.title)}</option>`).join('')}</select></div>`:''}
-    <div class="card"><h2>รายการใบเสร็จ</h2><p class="small muted" style="margin-top:-6px">${sciMode?'ตรวจให้ตรงกับเอกสารตัวจริง แก้ไขได้ทุกช่อง และใส่เลขอ้างอิงของมหาวิทยาลัยให้ครบทุกรายการ':'กรอกทีละใบเสร็จ เพื่อตรวจเอกสารเบื้องต้นก่อนส่งให้นักวิทย์'}</p>
-    <div class="items">${c.lines.map((l,i)=>`<div class="item" style="display:block"><div class="grid g3">
-      <div class="f"><label>ประเภทเอกสาร</label><select data-f="docType" data-i="${i}">${Object.entries(DOC_TYPES).map(([k,t])=>`<option value="${k}" ${k===l.docType?'selected':''}>${t}</option>`).join('')}</select></div>
-      <div class="f"><label>หมวดค่าใช้จ่าย</label><select data-f="category" data-i="${i}">${cats.map(t=>`<option ${t===l.category?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
-      <div class="f"><label>วันที่ในใบเสร็จ</label><input type="date" data-f="date" data-i="${i}" value="${esc(l.date)}"></div>
-      <div class="f"><label>รายการ (บริษัท ร้านค้า)</label><input type="text" data-f="vendor" data-i="${i}" value="${esc(l.vendor)}"></div>
-      ${l.docType==='cert'?`<div class="f"><label>ชื่อรายการที่ซื้อ (ลงใบรับรองฯ)</label><input type="text" data-f="item" data-i="${i}" value="${esc(l.item||'')}" placeholder="เช่น ถุงมือไนไตรล์"></div><div class="f"><label>จำนวนที่ซื้อ</label><input type="text" data-f="qty" data-i="${i}" value="${esc(l.qty||'')}" placeholder="เช่น 2 กล่อง"></div>`:''}
-      <div class="f"><label>เล่มที่/เลขที่</label><input type="text" data-f="book" data-i="${i}" value="${esc(l.book)}"></div>
-      <div class="f"><label>จำนวนเงิน (บาท)</label><input type="number" step="0.01" min="0" data-f="amount" data-i="${i}" value="${l.amount||''}"></div>
-      <div class="f"><label>วิธีชำระเงินให้ผู้ขาย</label><select data-f="pay" data-i="${i}"><option value="cash" ${l.pay!=='transfer'?'selected':''}>เงินสด</option><option value="transfer" ${l.pay==='transfer'?'selected':''}>โอน / สแกนจ่าย (แนบสลิป A4)</option></select></div>
-      ${sciMode?`<div class="f"><label>เลขอ้างอิง (ระบบมหาวิทยาลัย)</label><input type="text" data-f="uniRef" data-i="${i}" value="${esc(l.uniRef)}"></div>`:''}
-      </div><div class="right"><button class="btn sm d" data-rm="${i}">ลบรายการนี้</button></div></div>`).join('')}</div>
-    <div class="row between" style="margin-top:12px"><button class="btn g" id="addl">${icon('plus')}เพิ่มใบเสร็จ</button><div style="font-size:20px;font-weight:700">รวม <span class="num" id="tot">${money(claimTotal(c))}</span> บาท</div></div></div>
+    <div class="card"><div class="head-row" style="margin-bottom:6px"><h2 style="margin:0">รายการใบเสร็จ (${c.lines.length})</h2><button class="btn o" id="addl" ${ed?'disabled':''}>${icon('plus')}เพิ่มรายการ</button></div>
+    <p class="small muted" style="margin-top:0">${sciMode?'ตรวจให้ตรงกับเอกสารตัวจริง กดแก้ไขเพื่อแก้รายละเอียด และใส่เลขอ้างอิงของมหาวิทยาลัยในตารางให้ครบทุกรายการ':'กรอกทีละใบเสร็จ แล้วกด "บันทึกรายการ" — รายการจะย้ายลงไปรอในตารางด้านล่าง ถ้ามีใบต่อไปกด "เพิ่มรายการ"'}</p>
+    ${ed?(()=>{ const l=ed.l; return `<div class="entry" id="entry"><div class="row between" style="margin-bottom:8px"><b>${ed.idx<0?'รายการใหม่ (ใบที่ '+(c.lines.length+1)+')':'แก้ไขรายการที่ '+(ed.idx+1)}</b></div><div class="grid g3">
+      <div class="f"><label>ประเภทเอกสาร</label><select data-lf="docType">${Object.entries(DOC_TYPES).map(([k,t])=>`<option value="${k}" ${k===l.docType?'selected':''}>${t}</option>`).join('')}</select></div>
+      <div class="f"><label>หมวดค่าใช้จ่าย</label><select data-lf="category">${cats.map(t=>`<option ${t===l.category?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
+      <div class="f"><label>วันที่ในใบเสร็จ</label><input type="date" data-lf="date" value="${esc(l.date)}"></div>
+      <div class="f"><label>รายการ (บริษัท ร้านค้า)</label><input type="text" data-lf="vendor" value="${esc(l.vendor)}"></div>
+      ${l.docType==='cert'?`<div class="f"><label>ชื่อรายการที่ซื้อ (ลงใบรับรองฯ)</label><input type="text" data-lf="item" value="${esc(l.item||'')}" placeholder="เช่น ถุงมือไนไตรล์"></div><div class="f"><label>จำนวนที่ซื้อ</label><input type="text" data-lf="qty" value="${esc(l.qty||'')}" placeholder="เช่น 2 กล่อง"></div>`:''}
+      <div class="f"><label>เล่มที่/เลขที่</label><input type="text" data-lf="book" value="${esc(l.book)}"></div>
+      <div class="f"><label>จำนวนเงิน (บาท)</label><input type="number" step="0.01" min="0" data-lf="amount" value="${l.amount||''}"></div>
+      <div class="f"><label>วิธีชำระเงินให้ผู้ขาย</label><select data-lf="pay"><option value="cash" ${l.pay!=='transfer'?'selected':''}>เงินสด</option><option value="transfer" ${l.pay==='transfer'?'selected':''}>โอน / สแกนจ่าย (แนบสลิป A4)</option></select></div>
+      ${sciMode?`<div class="f"><label>เลขอ้างอิง (ระบบมหาวิทยาลัย)</label><input type="text" data-lf="uniRef" value="${esc(l.uniRef||'')}"></div>`:''}
+      </div><div class="row"><button class="btn" id="savel">${icon('check')}บันทึกรายการ</button>${(c.lines.length||ed.idx>=0)?'<button class="btn g" id="cancell">ยกเลิก</button>':''}</div></div>`; })():''}
+    ${c.lines.length?`<div class="tw" style="margin-top:12px"><table><thead><tr><th>#</th><th>ประเภท</th><th>วันที่</th><th>รายการ (บริษัท ร้านค้า)</th><th>เล่มที่/เลขที่</th><th>หมวด</th><th class="num">จำนวนเงิน</th>${sciMode?'<th>เลขอ้างอิง</th>':''}<th></th></tr></thead><tbody>${c.lines.map((l,i)=>`<tr class="${ed&&ed.idx===i?'editing':''}"><td>${i+1}</td><td class="small">${DOC_TYPES[l.docType]}</td><td>${thDate(l.date)}</td><td>${esc(l.vendor)}${l.docType==='cert'&&l.item?`<div class="small muted">${esc(l.item)} จำนวน ${esc(l.qty||'')}</div>`:''}${l.pay==='transfer'?' <span class="chip o">โอน · แนบสลิป</span>':''}</td><td>${esc(l.book||'-')}</td><td class="small">${esc(l.category)}</td><td class="num">${money(l.amount)}</td>${sciMode?`<td><input type="text" data-ur="${i}" value="${esc(l.uniRef||'')}" style="min-width:120px" placeholder="เลขอ้างอิง"></td>`:''}<td class="act" style="white-space:nowrap"><button class="btn sm g" data-edl="${i}" ${ed?'disabled':''}>แก้ไข</button> <button class="btn sm d" data-rm="${i}" ${ed?'disabled':''}>ลบ</button></td></tr>`).join('')}</tbody></table></div>`:(ed?'':'<div class="empty">ยังไม่มีรายการ กด "เพิ่มรายการ"</div>')}
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><div style="font-size:20px;font-weight:700">รวม <span class="num" id="tot">${money(claimTotal(c))}</span> บาท</div></div></div>
     <div class="card"><h2>นักศึกษาผู้ประสานงาน (ครั้งนี้)</h2><div class="grid g2"><div class="f"><label>ชื่อในใบปะหน้า</label><select id="coord">${g.members.map(id=>`<option value="${id}" ${id===c.coordinatorId?'selected':''}>${esc(uname(id))} · ${esc(user(id).phone||'ไม่มีเบอร์')}</option>`).join('')}</select></div><div class="f"><label>เบอร์ติดต่อ</label><input type="tel" id="coph" value="${esc(c.coordinatorPhone??(user(c.coordinatorId).phone||''))}"></div></div></div>
     <div class="card"><h2>บัญชีรับเงิน</h2><div class="grid g3"><div class="f"><label>ธนาคาร</label><input type="text" id="bk" value="${esc(c.bank.bank)}"></div><div class="f"><label>ชื่อบัญชี</label><input type="text" id="bn" value="${esc(c.bank.name)}"></div><div class="f"><label>หมายเลขบัญชี</label><input type="text" id="bno" value="${esc(c.bank.no)}" inputmode="numeric"></div></div></div>
     <div class="card"><h2>เช็กลิสต์หลักฐาน</h2>${DB.settings.checklist.map((t,i)=>`<label class="check"><input type="checkbox" data-ck="${i}" ${c.checks[i]?'checked':''}> <span>${esc(t)}</span></label>`).join('')}
@@ -592,14 +597,23 @@ function claimEditor(el, c){
     <div class="note" style="margin-top:10px">ค่าใช้จ่ายเบิกได้เฉพาะ ค่าวัสดุ อุปกรณ์ สารเคมี วัตถุดิบ ตัวอย่างอาหาร ค่าน้ำมันรถ ค่าถ่ายเอกสาร — ค่าคู่มือต่าง ๆ ค่าที่พัก ค่าใช้จ่ายเกี่ยวกับการถ่ายรูป เบิกไม่ได้</div></div>
     <div class="row"><button class="btn ${isNew?'o':''}" id="save">${isNew?'ส่งคำขอเบิก':'บันทึก'}</button><a class="btn g" href="#/claims${isNew?'':'/'+c.id}">ยกเลิก</a></div>`;
     const g2=$('#grp'); if(g2) g2.onchange=()=>{c.groupId=g2.value; const gg=group(c.groupId); c.coordinatorId=gg.members.includes(ME.id)?ME.id:gg.members[0]; c.coordinatorPhone=undefined; draw();};
-    $$('[data-f]').forEach(inp=>inp.oninput=inp.onchange=e=>{ const l=c.lines[inp.dataset.i]; l[inp.dataset.f]=inp.dataset.f==='amount'?Number(inp.value)||0:inp.value; $('#tot').textContent=money(claimTotal(c)); if(inp.dataset.f==='docType'&&e.type==='change') draw(); });
-    $$('[data-rm]').forEach(b=>b.onclick=()=>{ if(c.lines.length===1){toast('ต้องมีอย่างน้อย 1 รายการ');return;} c.lines.splice(Number(b.dataset.rm),1); draw(); });
-    $('#addl').onclick=()=>{ c.lines.push(blank()); draw(); };
+    $$('[data-lf]').forEach(inp=>inp.oninput=inp.onchange=e=>{ const f=inp.dataset.lf; ed.l[f]=f==='amount'?Number(inp.value)||0:inp.value; if(f==='docType'&&e.type==='change') draw(); });
+    $$('[data-ur]').forEach(inp=>inp.oninput=()=>{ c.lines[inp.dataset.ur].uniRef=inp.value; });
+    const sl=$('#savel'); if(sl) sl.onclick=()=>{ const l=ed.l;
+      if(!l.date||!String(l.vendor).trim()||!(l.amount>0)){ toast('กรอกวันที่ ร้านค้า และจำนวนเงินให้ครบ'); return; }
+      if(l.docType==='cert'&&(!String(l.item||'').trim()||!String(l.qty||'').trim())){ toast('ใบรับรองแทนใบเสร็จ ต้องกรอกชื่อรายการที่ซื้อและจำนวน'); return; }
+      l.vendor=String(l.vendor).trim(); if(ed.idx<0) c.lines.push(l); else c.lines[ed.idx]=l; ed=null; draw(); toast('บันทึกรายการแล้ว'); };
+    const cl=$('#cancell'); if(cl) cl.onclick=()=>{ ed=null; draw(); };
+    $$('[data-edl]').forEach(b=>b.onclick=()=>{ const i=Number(b.dataset.edl); ed={idx:i,l:JSON.parse(JSON.stringify(c.lines[i]))}; draw(); $('#entry').scrollIntoView({behavior:'smooth',block:'center'}); });
+    $$('[data-rm]').forEach(b=>b.onclick=async()=>{ const i=Number(b.dataset.rm), l=c.lines[i]; if(!await confirmBox('ลบรายการ',`ลบรายการที่ ${i+1} · ${l.vendor} ${money(l.amount)} บาท ?`,'ลบ')) return; c.lines.splice(i,1); draw(); });
+    $('#addl').onclick=()=>{ ed={idx:-1,l:blank()}; draw(); $('#entry').scrollIntoView({behavior:'smooth',block:'center'}); };
     $$('[data-ck]').forEach(k=>k.onchange=()=>{c.checks[k.dataset.ck]=k.checked;});
     $('#coord').onchange=e=>{ c.coordinatorId=e.target.value; c.coordinatorPhone=user(c.coordinatorId).phone||''; $('#coph').value=c.coordinatorPhone; };
     $('#coph').oninput=e=>{ c.coordinatorPhone=e.target.value; };
     ['bk','bn','bno'].forEach(id=>$('#'+id).oninput=()=>{ c.bank={bank:$('#bk').value,name:$('#bn').value,no:$('#bno').value}; });
     $('#save').onclick=async()=>{
+      if(ed){ toast('มีรายการที่กำลังกรอกอยู่ — กด "บันทึกรายการ" หรือ "ยกเลิก" ก่อน'); $('#entry').scrollIntoView({behavior:'smooth',block:'center'}); return; }
+      if(!c.lines.length){ toast('ยังไม่มีรายการใบเสร็จ'); return; }
       const bad=c.lines.find(l=>!l.vendor.trim()||!l.date||!(l.amount>0)); if(bad){ toast('กรอกวันที่ ร้านค้า และจำนวนเงินให้ครบทุกรายการ'); return; }
       if(c.lines.some(l=>l.docType==='cert'&&(!String(l.item||'').trim()||!String(l.qty||'').trim()))){ toast('รายการที่ใช้ใบรับรองแทนใบเสร็จ ต้องกรอกชื่อรายการที่ซื้อและจำนวน'); return; }
       if(!c.bank.bank||!c.bank.name||!c.bank.no){ toast('กรอกข้อมูลบัญชีรับเงินให้ครบ'); return; }
@@ -609,6 +623,7 @@ function claimEditor(el, c){
         c.ref=`PC-${g.branch}-${p.fy}Q${p.q}-${String(n).padStart(3,'0')}`; c.status='submitted'; c.createdAt=nowIso(); c.history=[{at:nowIso(),by:ME.id,a:'ยื่นเบิก '+money(claimTotal(c))+' บาท'}];
         await Store.put('claims',c);
         await sendMail([g.sciId],`[MSL-Project] มีคำขอเบิกเงินสดย่อยใหม่ ${c.ref}`,`กลุ่ม ${g.code} (${g.title})\nยื่นโดย ${ME.name}\nจำนวน ${money(claimTotal(c))} บาท (${c.lines.length} รายการ)\nกรุณารอรับเอกสารตัวจริงและตรวจสอบในระบบ MSL-Project`);
+        try{ sessionStorage.setItem('msl_justsub',c.id); }catch(e){}
         toast('ส่งคำขอแล้ว — รหัสอ้างอิง '+c.ref); location.hash='#/claims/'+c.id;
       } else {
         const old=DB.claims.find(x=>x.id===c.id); const diff=claimTotal(old)!==claimTotal(c);
@@ -644,12 +659,15 @@ function claimView(el,c){
   ${c.note?`<div class="note o"><b>หมายเหตุล่าสุด:</b> ${esc(c.note)}</div>`:''}
   <div class="grid g3" style="margin-bottom:16px"><div class="stat p"><div class="l">ยอดขอเบิก</div><div class="v">${money(claimTotal(c))}</div></div><div class="stat"><div class="l">การเงินอนุมัติ</div><div class="v">${c.approvedAmount!=null?money(c.approvedAmount):'-'}</div></div><div class="stat o"><div class="l">โอนแล้ว (หักงบ)</div><div class="v">${c.status==='transferred'?money(c.transferredAmount):'-'}</div></div></div>
   ${acts?`<div class="row" style="margin-bottom:16px">${acts}</div>`:''}
-  <div class="card"><div class="head-row"><h2 style="margin:0">เอกสาร</h2></div><div class="row">
-    ${(owner||myRole()==='admin')?`<button class="btn g" data-pdf="cover">${icon('dl')}ใบปะหน้า (ใบสรุปขอเบิก)</button>
-    <button class="btn g" data-pdf="p7">${icon('dl')}แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว</button>
-    ${c.lines.some(l=>l.docType==='cert')?`<button class="btn g" data-pdf="cert">${icon('dl')}ใบรับรองแทนใบเสร็จ (เติมรายการแล้ว)</button>`:''}`:''}
-    ${sci?`<button class="btn g" data-pdf="expense" ${missingRef?'disabled title="ใส่เลขอ้างอิงให้ครบทุกรายการก่อน"':''}>${icon('dl')}Expense form (PDF)</button>`:''}
-  </div>${(owner||myRole()==='admin')?'<p class="small muted" style="margin:8px 0 0">ผู้ยื่นเบิกดาวน์โหลดใบปะหน้า พ.7 และใบรับรองแทนใบเสร็จ (ถ้ามี) ไปพิมพ์ ลงนาม แล้วส่งพร้อมเอกสารตัวจริงให้นักวิทย์</p>':''}${sci&&missingRef?'<p class="small muted" style="margin:8px 0 0">Expense form ดาวน์โหลดได้เมื่อทุกรายการมีเลขอ้างอิงของมหาวิทยาลัยแล้ว</p>':''}</div>
+  ${(()=>{ const canDoc=owner||myRole()==='admin'; const sciN=uname(g.sciId), hasCert=c.lines.some(l=>l.docType==='cert');
+    const docs=canDoc?[['cover','ใบปะหน้า (ใบสรุปขอเบิก)',`ให้<b>อาจารย์ที่ปรึกษาลงนาม</b> · ระบบใส่ชื่อนักวิทยาศาสตร์ผู้ดูแล (${esc(sciN)}) ไว้ในช่องนักวิทยาศาสตร์ให้แล้ว`],
+      ['p7',`แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว`,`ให้<b>อาจารย์ที่ปรึกษาลงนามในช่อง "ประธานกรรมการ" เท่านั้น</b> · ระบบใส่ชื่อ ${esc(sciN)} ไว้ในช่องผู้ซื้อ/จ้างให้แล้ว`],
+      ...(hasCert?[['cert','ใบรับรองแทนใบเสร็จ (เติมรายการแล้ว)',`ให้<b>ผู้ยื่นเบิก (${esc(uname(c.claimantId))}) ลงนาม</b>`]]:[])]:[];
+    const just=(()=>{ try{ return sessionStorage.getItem('msl_justsub')===c.id; }catch(e){ return false; } })();
+    return `<div class="card" ${just?'style="border-color:var(--ok)"':''}><h2>${just?'ส่งคำขอเบิกแล้ว — ดาวน์โหลดเอกสารที่เกี่ยวข้อง':'เอกสาร'}</h2>
+    ${just?`<div class="note">ดาวน์โหลดเอกสาร ${docs.length} รายการด้านล่างทีละรายการ พิมพ์ลงกระดาษ A4 ให้ลงนามตามที่ระบุ แล้วส่งพร้อมใบเสร็จตัวจริงให้นักวิทยาศาสตร์ ${esc(sciN)}</div>`:''}
+    ${docs.length?`<div class="items">${docs.map(([k,t,n],i)=>`<div class="item"><div><div class="t">${i+1}. ${t}</div><div class="m">${n}</div></div><button class="btn ${just?'':'g'} sm" data-pdf="${k}">${icon('dl')}ดาวน์โหลด</button></div>`).join('')}</div>`:''}
+    ${sci?`<div class="row" style="margin-top:10px"><button class="btn g" data-pdf="expense" ${missingRef?'disabled title="ใส่เลขอ้างอิงให้ครบทุกรายการก่อน"':''}>${icon('dl')}Expense form (PDF)</button></div>${missingRef?'<p class="small muted" style="margin:8px 0 0">Expense form ดาวน์โหลดได้เมื่อทุกรายการมีเลขอ้างอิงของมหาวิทยาลัยแล้ว</p>':''}`:''}</div>`; })()}
   <div class="card"><h2>รายการใบเสร็จ (เรียงตามแบบ Expense form)</h2><div class="tw"><table><thead><tr><th>#</th><th>ประเภท</th><th>วันที่</th><th>รายการ (บริษัท ร้านค้า)</th><th>เล่มที่/เลขที่</th><th>หมวด</th><th class="num">จำนวนเงิน</th><th>เลขอ้างอิง</th></tr></thead><tbody>${L.map((l,i)=>`<tr><td>${i+1}</td><td>${DOC_TYPES[l.docType]}</td><td>${thDate(l.date)}</td><td>${esc(l.vendor)}${l.docType==='cert'&&l.item?`<div class="small muted">${esc(l.item)} จำนวน ${esc(l.qty||'')}</div>`:''}${l.pay==='transfer'?' <span class="chip o">โอน · แนบสลิป</span>':''}</td><td>${esc(l.book)}</td><td>${esc(l.category)}</td><td class="num">${money(l.amount)}</td><td>${l.uniRef?esc(l.uniRef):'<span class="chip warn">รอนักวิทย์</span>'}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="6" class="right">รวม</td><td class="num">${money(claimTotal(c))}</td><td></td></tr></tfoot></table></div></div>
   <div class="grid g2"><div class="card"><h2>บัญชีรับเงิน</h2><p style="margin:0">${esc(c.bank.bank)}<br>ชื่อบัญชี ${esc(c.bank.name)}<br>เลขที่ ${esc(c.bank.no)}</p></div>
   <div class="card"><h2>ประวัติ</h2><ul class="hist">${c.history.map(h=>`<li><b>${thDateTime(h.at)}</b> · ${esc(uname(h.by))}<br>${esc(h.a)}</li>`).join('')}</ul></div></div>`;
@@ -790,7 +808,7 @@ PAGES.users = el => {
   const pr=DB.profileReqs.filter(p=>p.status==='pending');
   const us=DB.users.filter(u=>(role==='all'||rolesOf(u).includes(role))&&(!q||(u.name+u.email+(u.studentId||'')).toLowerCase().includes(q)));
   el.innerHTML=`<div class="head-row"><div><h1>ผู้ใช้</h1><p class="sub">${DB.users.length} บัญชี</p></div><button class="btn" id="add">${icon('plus')}เพิ่มผู้ใช้</button></div>
-  ${pr.length?`<div class="card"><h2>คำขอแก้ไขข้อมูลโปรไฟล์ (${pr.length})</h2><div class="items">${pr.map(p=>`<div class="item"><div><div class="t">${esc(uname(p.uid))}</div><div class="m">${Object.entries(p.changes).map(([k,v])=>`${esc({name:'ชื่อ-สกุล',phone:'เบอร์โทร',email:'อีเมล'}[k]||k)}: ${esc(user(p.uid)[k]||'-')} → <b>${esc(v)}</b>`).join('<br>')}</div></div><div class="row"><button class="btn sm" data-ap="${p.id}">อนุมัติ</button><button class="btn sm d" data-rj="${p.id}">ไม่อนุมัติ</button></div></div>`).join('')}</div></div>`:''}
+  ${pr.length?`<div class="card"><h2>คำขอแก้ไขข้อมูลโปรไฟล์ (${pr.length})</h2><div class="items">${pr.map(p=>`<div class="item"><div><div class="t">${esc(uname(p.uid))} <span class="small muted">· ${thDateTime(p.at)}</span></div><div class="m">${Object.entries(p.changes).map(([k,v])=>`${esc({name:'ชื่อ-สกุล',phone:'เบอร์โทร',email:'อีเมล'}[k]||k)}: ${esc(user(p.uid)[k]||'-')} → <b>${esc(v)}</b>`).join('<br>')}<br><b>เหตุผล:</b> ${esc(p.reason||'-')}</div></div><div class="row"><button class="btn sm" data-ap="${p.id}">อนุมัติ</button><button class="btn sm d" data-rj="${p.id}">ไม่อนุมัติ</button></div></div>`).join('')}</div></div>`:''}
   <div class="row" style="margin-bottom:12px"><select id="r" style="max-width:220px"><option value="all">ทุกบทบาท</option>${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${k===role?'selected':''}>${t}</option>`).join('')}</select><input type="text" id="q" placeholder="ค้นหาชื่อ อีเมล รหัสนักศึกษา" value="${esc(PAGES.users._q||'')}" style="max-width:320px"></div>
   <div class="tw"><table><thead><tr><th>ชื่อ</th><th>บทบาท</th><th>หน่วย/แขนง</th><th>อีเมล</th><th>รหัสนักศึกษา</th><th></th></tr></thead><tbody>${us.map(u=>`<tr><td>${esc(u.name)}</td><td>${rolesOf(u).map(r=>ROLES[r]).join(' / ')}</td><td class="small">${esc(unitLabel(u))}</td><td>${esc(u.email)}</td><td>${esc(u.studentId||'')}</td><td class="act"><button class="btn sm g" data-ed="${u.id}">แก้ไข</button> <button class="btn sm g" data-rs="${u.id}">รีเซ็ตรหัสผ่าน</button></td></tr>`).join('')}</tbody></table></div>`;
   $('#r').onchange=e=>{PAGES.users._r=e.target.value;rerender();};
@@ -803,8 +821,8 @@ PAGES.users = el => {
       const pr=$('#r',m.el).value; const extra=$$('[data-xr]',m.el).filter(x=>x.checked).map(x=>x.dataset.xr).filter(r=>r!==pr); Object.assign(u,{name:$('#n',m.el).value.trim(),role:pr,roles:extra.length?[pr,...extra]:undefined,email:e,phone:$('#p',m.el).value.trim(),studentId:$('#s',m.el).value.trim(),unit:$('#un',m.el).value.trim(),subunits:$('#sub',m.el).value.split(',').map(x=>x.trim()).filter(Boolean)}); const ub=$$('[data-ub]',m.el).filter(x=>x.checked).map(x=>x.dataset.ub); u.branches=ub.length?ub:undefined; u.branch=ub[0]||u.branch; await Store.put('users',u); m.close(); rerender(); }; };
   $('#add').onclick=()=>edit(null); $$('[data-ed]').forEach(b=>b.onclick=()=>edit(user(b.dataset.ed)));
   $$('[data-rs]').forEach(b=>b.onclick=async()=>{ const u=user(b.dataset.rs); if(await confirmBox('รีเซ็ตรหัสผ่าน',`ตั้งรหัสผ่านของ ${esc(u.name)} เป็น 0000 และให้เปลี่ยนเมื่อเข้าครั้งถัดไป?`,'รีเซ็ต')){ if(!DEMO) await api('resetPassword',{uid:u.id}); u.pw='0000'; u.mustChange=true; await Store.put('users',u); toast('รีเซ็ตแล้ว'); } });
-  $$('[data-ap]').forEach(b=>b.onclick=async()=>{ const p=DB.profileReqs.find(x=>x.id===b.dataset.ap); const u=user(p.uid); Object.assign(u,p.changes); p.status='approved'; await Store.put('users',u); await Store.put('profileReqs',p); toast('อนุมัติแล้ว'); rerender(); });
-  $$('[data-rj]').forEach(b=>b.onclick=async()=>{ const p=DB.profileReqs.find(x=>x.id===b.dataset.rj); p.status='rejected'; await Store.put('profileReqs',p); rerender(); });
+  $$('[data-ap]').forEach(b=>b.onclick=async()=>{ const p=DB.profileReqs.find(x=>x.id===b.dataset.ap); const u=user(p.uid); Object.assign(u,p.changes); p.status='approved'; p.decidedAt=nowIso(); p.decidedBy=ME.id; await Store.put('users',u); await Store.put('profileReqs',p); await notify([p.uid],'คำขอแก้ไขข้อมูลส่วนบุคคลได้รับอนุมัติแล้ว','#/profile'); toast('อนุมัติแล้ว'); rerender(); });
+  $$('[data-rj]').forEach(b=>b.onclick=async()=>{ const p=DB.profileReqs.find(x=>x.id===b.dataset.rj); const note=await promptBox('ไม่อนุมัติคำขอแก้ไขข้อมูล','เหตุผล (แจ้งผู้ขอ)',{required:false}); if(note===null) return; p.status='rejected'; p.adminNote=note; p.decidedAt=nowIso(); p.decidedBy=ME.id; await Store.put('profileReqs',p); await notify([p.uid],'คำขอแก้ไขข้อมูลส่วนบุคคลไม่ได้รับอนุมัติ'+(note?' · '+note:''),'#/profile'); rerender(); });
 };
 
 /* ---------- pages: mail log ---------- */
@@ -840,16 +858,43 @@ PAGES.settings = el => {
 /* ---------- pages: profile / about ---------- */
 PAGES.profile = el => {
   const pend=DB.profileReqs.find(p=>p.uid===ME.id&&p.status==='pending');
-  el.innerHTML=`<h1>โปรไฟล์ของฉัน</h1><p class="sub">${esc(ROLES[myRole()])}</p>
-  <div class="card"><div class="row">${avatar(ME,'lg')}<div><label class="btn g" style="margin:0">เปลี่ยนรูปโปรไฟล์<input type="file" id="ph" accept="image/*" hidden></label><p class="small muted">เปลี่ยนรูปได้ทันที</p></div></div></div>
-  <div class="card"><h2>ข้อมูลส่วนตัว</h2>${pend?'<div class="note o">มีคำขอแก้ไขข้อมูลรอผู้ดูแลระบบอนุมัติ</div>':''}<div class="grid g2"><div class="f"><label>ชื่อ-สกุล</label><input id="n" type="text" value="${esc(ME.name)}"></div><div class="f"><label>เบอร์โทร</label><input id="p" type="tel" value="${esc(ME.phone||'')}"></div><div class="f"><label>อีเมล</label><input id="e" type="email" value="${esc(ME.email)}"></div>${ME.studentId?`<div class="f"><label>รหัสนักศึกษา</label><input type="text" value="${esc(ME.studentId)}" disabled></div>`:''}</div>
-  <button class="btn" id="req">${myRole()==='admin'?'บันทึก':'ส่งคำขอแก้ไข (รอผู้ดูแลอนุมัติ)'}</button></div>
+  const last=DB.profileReqs.filter(p=>p.uid===ME.id&&p.status!=='pending').sort((x,y)=>String(y.decidedAt||y.at).localeCompare(String(x.decidedAt||x.at)))[0];
+  const FL={name:'ชื่อ-สกุล',phone:'เบอร์โทร',email:'อีเมล'}; const isAdm=rolesOf(ME).includes('admin');
+  const edit=!!PAGES.profile._edit; let photo=ME.photo||'';
+  const info=`<div class="grid g2"><div><div class="small muted">ชื่อ-สกุล</div><b>${esc(ME.name)}</b></div><div><div class="small muted">บทบาท</div>${rolesOf(ME).map(r=>esc(ROLES[r])).join(' / ')}</div><div><div class="small muted">อีเมล</div>${esc(ME.email||'-')}</div><div><div class="small muted">เบอร์โทร</div>${esc(ME.phone||'-')}</div>${ME.studentId?`<div><div class="small muted">รหัสนักศึกษา</div>${esc(ME.studentId)}</div>`:''}${unitLabel(ME)?`<div><div class="small muted">หน่วย/แขนง</div>${esc(unitLabel(ME))}</div>`:''}</div>`;
+  el.innerHTML=`<div class="head-row"><div><h1>โปรไฟล์ของฉัน</h1><p class="sub">${esc(ROLES[myRole()])}</p></div>${edit?'':`<button class="btn" id="edit">${icon('user')}แก้ไขโปรไฟล์</button>`}</div>
+  ${pend?`<div class="note o"><b>มีคำขอแก้ไขข้อมูลรอผู้ดูแลระบบอนุมัติ</b> (ส่งเมื่อ ${thDateTime(pend.at)})<br>${Object.entries(pend.changes).map(([k,v])=>`${esc(FL[k]||k)}: ${esc(ME[k]||'-')} → <b>${esc(v)}</b>`).join('<br>')}<br><span class="small">เหตุผล: ${esc(pend.reason||'-')}</span></div>`:''}
+  ${!pend&&last&&!last.seen?`<div class="note ${last.status==='approved'?'':'o'}">คำขอแก้ไขข้อมูลล่าสุด${last.status==='approved'?'<b>ได้รับอนุมัติแล้ว</b>':'<b>ไม่ได้รับอนุมัติ</b>'}${last.adminNote?' · '+esc(last.adminNote):''}</div>`:''}
+  ${edit?`<div class="card"><h2>แก้ไขโปรไฟล์</h2>
+    <div class="row" style="margin-bottom:14px"><div id="phv">${avatar(Object.assign({},ME,{photo}),'lg')}</div><div><label class="btn g" style="margin:0">${icon('up')}อัปโหลดรูปโปรไฟล์<input type="file" id="ph" accept="image/*" hidden></label> ${photo?'<button class="btn sm g" id="phx">ลบรูป</button>':''}<p class="small muted">รูปโปรไฟล์เปลี่ยนได้ทันทีเมื่อกดบันทึก ไม่ต้องรออนุมัติ</p></div></div>
+    <h3>ข้อมูลส่วนบุคคล</h3>${pend?'<div class="note o">มีคำขอแก้ไขที่ยังรออนุมัติ ส่งคำขอใหม่ได้หลังผู้ดูแลระบบพิจารณาคำขอเดิมแล้ว</div>':''}
+    <div class="grid g2"><div class="f"><label>ชื่อ-สกุล</label><input id="n" type="text" value="${esc(ME.name)}" ${pend?'disabled':''}></div><div class="f"><label>เบอร์โทร</label><input id="p" type="tel" value="${esc(ME.phone||'')}" ${pend?'disabled':''}></div><div class="f"><label>อีเมล</label><input id="e" type="email" value="${esc(ME.email)}" ${pend?'disabled':''}></div>${ME.studentId?`<div class="f"><label>รหัสนักศึกษา</label><input type="text" value="${esc(ME.studentId)}" disabled></div>`:''}</div>
+    ${isAdm?'':`<div class="f"><label>เหตุผลที่ขอแก้ไขข้อมูลส่วนบุคคล <span class="muted">(จำเป็นเมื่อแก้ชื่อ เบอร์โทร หรืออีเมล)</span></label><textarea id="rs" rows="2" placeholder="เช่น เปลี่ยนนามสกุลหลังสมรส / เปลี่ยนเบอร์โทรศัพท์ใหม่" ${pend?'disabled':''}></textarea></div><p class="small muted">การแก้ไขข้อมูลส่วนบุคคลจะส่งให้ผู้ดูแลระบบอนุมัติก่อน ข้อมูลเดิมยังใช้งานจนกว่าจะอนุมัติ</p>`}
+    <div class="row"><button class="btn" id="sv">บันทึก</button><button class="btn g" id="cc">ยกเลิก</button></div></div>`
+  :`<div class="card"><div class="row" style="align-items:flex-start;gap:20px">${avatar(ME,'lg')}<div style="flex:1;min-width:240px">${info}</div></div></div>`}
   ${(ME.trainings||[]).length?`<div class="card"><h2>การอบรมการใช้เครื่องมือ</h2><div class="items">${ME.trainings.map(t=>`<div class="item"><div><div class="t">${esc(t.instrument)}</div><div class="m">ผ่านการอบรมเมื่อ ${thDate(t.date)} · ผู้สอน ${esc(uname(t.sciId))}${t.selfUse?' · <b style="color:var(--ok)">อนุญาตให้ใช้งานด้วยตนเองได้</b>':''}</div></div></div>`).join('')}</div></div>`:''}
   <div class="card"><h2>เปลี่ยนรหัสผ่าน</h2><div class="grid g2"><div class="f"><label>รหัสผ่านใหม่</label><input id="p1" type="password" autocomplete="new-password"></div><div class="f"><label>ยืนยัน</label><input id="p2" type="password" autocomplete="new-password"></div></div><button class="btn g" id="cp">เปลี่ยนรหัสผ่าน</button></div>`;
-  $('#ph').onchange=async e=>{ const url=await readFile(e.target,false); const img=new Image(); img.onload=async()=>{ const c=document.createElement('canvas'); const s=256; c.width=c.height=s; const k=Math.max(s/img.width,s/img.height); const ctx=c.getContext('2d'); ctx.drawImage(img,(s-img.width*k)/2,(s-img.height*k)/2,img.width*k,img.height*k); ME.photo=c.toDataURL('image/jpeg',.82); await Store.put('users',ME); toast('เปลี่ยนรูปแล้ว'); rerender(); }; img.src=url; };
-  $('#req').onclick=async()=>{ const ch={}; [['name','n'],['phone','p'],['email','e']].forEach(([k,id])=>{ const v=$('#'+id).value.trim(); if(v!==(ME[k]||'')) ch[k]=v; }); if(!Object.keys(ch).length){toast('ไม่มีการเปลี่ยนแปลง');return;}
-    if(myRole()==='admin'){ Object.assign(ME,ch); await Store.put('users',ME); toast('บันทึกแล้ว'); rerender(); return; }
-    await Store.put('profileReqs',{id:uid('pr'),uid:ME.id,changes:ch,status:'pending',at:nowIso()}); toast('ส่งคำขอแล้ว รอผู้ดูแลอนุมัติ'); rerender(); };
+  if(last&&!last.seen&&!pend){ last.seen=true; Store.put('profileReqs',last); }
+  const eb=$('#edit'); if(eb) eb.onclick=()=>{ PAGES.profile._edit=true; rerender(); };
+  if(edit){
+    const showPh=()=>{ $('#phv').innerHTML=avatar(Object.assign({},ME,{photo}),'lg'); };
+    $('#ph').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; if(!/^image\//.test(f.type)){ toast('เลือกไฟล์รูปภาพ'); return; } const url=await readFile(e.target,false); const img=new Image(); img.onload=()=>{ const c=document.createElement('canvas'); const s=320; c.width=c.height=s; const k=Math.max(s/img.width,s/img.height); c.getContext('2d').drawImage(img,(s-img.width*k)/2,(s-img.height*k)/2,img.width*k,img.height*k); photo=c.toDataURL('image/jpeg',.84); showPh(); toast('เลือกรูปแล้ว กดบันทึกเพื่อใช้รูปนี้'); }; img.onerror=()=>toast('อ่านไฟล์รูปไม่ได้'); img.src=url; };
+    const px=$('#phx'); if(px) px.onclick=()=>{ photo=''; showPh(); };
+    $('#cc').onclick=()=>{ PAGES.profile._edit=false; rerender(); };
+    $('#sv').onclick=async()=>{
+      const ch={}; if(!pend) [['name','n'],['phone','p'],['email','e']].forEach(([k,id])=>{ const v=$('#'+id).value.trim(); if(v!==(ME[k]||'')) ch[k]=v; });
+      if(ch.name===''){ toast('ชื่อ-สกุลต้องไม่ว่าง'); return; } if(ch.email!==undefined&&!/^\S+@\S+\.\S+$/.test(ch.email)){ toast('รูปแบบอีเมลไม่ถูกต้อง'); return; }
+      const reason=$('#rs')?$('#rs').value.trim():''; const nCh=Object.keys(ch).length, phCh=photo!==(ME.photo||'');
+      if(!nCh&&!phCh){ toast('ไม่มีการเปลี่ยนแปลง'); return; }
+      if(nCh&&!isAdm&&!reason){ toast('กรุณาระบุเหตุผลที่ขอแก้ไขข้อมูลส่วนบุคคล'); $('#rs').focus(); return; }
+      if(phCh) ME.photo=photo;
+      if(nCh&&isAdm) Object.assign(ME,ch);
+      if(phCh||(nCh&&isAdm)) await Store.put('users',ME);
+      if(nCh&&!isAdm){ await Store.put('profileReqs',{id:uid('pr'),uid:ME.id,changes:ch,reason,status:'pending',at:nowIso()});
+        const admins=DB.users.filter(u=>rolesOf(u).includes('admin')).map(u=>u.id);
+        await sendMail(admins,`[MSL-Project] คำขอแก้ไขข้อมูลส่วนบุคคล — ${ME.name}`,`${ME.name} ขอแก้ไขข้อมูล\n${Object.entries(ch).map(([k,v])=>`${FL[k]}: ${ME[k]||'-'} → ${v}`).join('\n')}\nเหตุผล: ${reason}\nกรุณาพิจารณาที่หน้า ผู้ใช้ ในระบบ MSL-Project`,'#/users'); }
+      PAGES.profile._edit=false; toast(nCh&&!isAdm?(phCh?'บันทึกรูปแล้ว · ส่งคำขอแก้ไขข้อมูลให้ผู้ดูแลระบบแล้ว':'ส่งคำขอแก้ไขข้อมูลให้ผู้ดูแลระบบแล้ว'):'บันทึกแล้ว'); rerender(); };
+  }
   $('#cp').onclick=async()=>{ const a=$('#p1').value,b=$('#p2').value; if(a.length<6){toast('อย่างน้อย 6 ตัว');return;} if(a!==b){toast('รหัสผ่านไม่ตรงกัน');return;} if(!DEMO) await api('changePassword',{password:a}); else { ME.pw=a; await Store.put('users',ME); } toast('เปลี่ยนรหัสผ่านแล้ว'); $('#p1').value=$('#p2').value=''; };
 };
 PAGES.about = el => {

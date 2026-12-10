@@ -190,3 +190,6 @@ td.act{white-space:nowrap}
 .tw.full table{min-width:100%}
 .tw.rep thead th{position:sticky;top:0;background:var(--p50,#f6f2fc);z-index:1}
 .tw.full thead th{top:52px}
+
+.entry{border:2px solid var(--o300);background:#fffaf3;border-radius:12px;padding:14px;margin-top:6px}
+tr.editing td{background:#fff3e0}

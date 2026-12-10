@@ -125,7 +125,7 @@ const PDFGEN = {
     await D.field('กรณีไม่สามารถมารับเงินสดได้ ขอให้โอนผ่านธนาคาร', c.bank.bank, L, 420, y, {size:fs}); y+=step0;
     await D.field('ชื่อบัญชี', c.bank.name, L, 300, y, {size:fs}); await D.field('หมายเลขบัญชี', c.bank.no, 306, R, y, {size:fs}); y+=step0+14;
     need(92);
-    for(const [cx2,name,role] of [[150,uname(g.advisorId),'อาจารย์ที่ปรึกษา'],[410,uname(g.sciId),'เจ้าหน้าที่ผู้ประสานรายวิชา']]){
+    for(const [cx2,name,role] of [[150,uname(g.advisorId),'อาจารย์ที่ปรึกษา'],[410,uname(g.sciId),'นักวิทยาศาสตร์']]){
       D.dots(cx2-80,cx2+80,y); await D.text(`(${name})`, cx2, y+19, {size:fs, align:'center', maxW:200}); await D.text(role, cx2, y+37, {size:fs, align:'center'}); await D.text('........ /........ /........', cx2, y+55, {size:fs, align:'center'});
     }
     y+=80;
@@ -144,6 +144,8 @@ const PDFGEN = {
     const yb=314.5;
     await D.text(fmt(amount), (pos.nx1+pos.nx2)/2, yb, {size:12, align:'center', maxW:pos.nx2-pos.nx1, color:'#000'});
     await D.text(bahtText(amount), (pos.tx+pos.tx2)/2, yb, {size:12, align:'center', maxW:pos.tx2-pos.tx-4, color:'#000'});
+    // ผู้ซื้อ/จ้าง = นักวิทยาศาสตร์ผู้ดูแลกลุ่ม (ช่องซ้ายล่าง ในวงเล็บ)
+    if(g.sciId) await D.text(uname(g.sciId), 157.3, 693, {size:12, align:'center', maxW:112, color:'#000'});
     await D.save(fileSafe(`${c.ref}_พ7.pdf`));
   },
 
