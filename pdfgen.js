@@ -142,11 +142,11 @@ const PDFGEN = {
     const bytes=await (await fetch(url)).arrayBuffer(); const D=await Doc.fromBytes(bytes); D.usePage(0);
     const amount = c.status==='transferred'?c.transferredAmount : (c.approvedAmount!=null?c.approvedAmount:claimTotal(c));
     const pos = g.branch==='ATM' ? {nx1:209,nx2:265,tx:293,tx2:550} : {nx1:153,nx2:209,tx:237,tx2:494};
-    const yb=314.5;
+    const yb=308.6;
     await D.text(fmt(amount), (pos.nx1+pos.nx2)/2, yb, {size:12, align:'center', maxW:pos.nx2-pos.nx1, color:'#000'});
     await D.text(bahtText(amount), (pos.tx+pos.tx2)/2, yb, {size:12, align:'center', maxW:pos.tx2-pos.tx-4, color:'#000'});
     // ผู้ซื้อ/จ้าง = นักวิทยาศาสตร์ผู้ดูแลกลุ่ม (ช่องซ้ายล่าง ในวงเล็บ)
-    if(g.sciId) await D.text(uname(g.sciId), 157.3, 693, {size:12, align:'center', maxW:112, color:'#000'});
+    if(g.sciId) await D.text(uname(g.sciId), 157.3, 688.3, {size:12, align:'center', maxW:112, color:'#000'});
     await D.save(fileSafe(`${c.ref}_พ7.pdf`));
   },
 
