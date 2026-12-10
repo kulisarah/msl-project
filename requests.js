@@ -15,10 +15,9 @@ const REQ_FLOW = ['submitted','accepted','issued','closed'];
 /* ลำดับขั้นการมอบหมาย: นักวิทยาศาสตร์ > พนักงานวิทยาศาสตร์ > พนักงานห้องทดลอง */
 const RANK = {sci:3, scistaff:2, staff:1};
 const rankOf = u => Math.max(0,...rolesOf(u).map(r=>RANK[r]||0));
-function subordinatesOf(u){ const rk=rankOf(u), br=userBranches(u);
-  const all=DB.users.filter(x=>x.id!==u.id&&rankOf(x)>0&&rankOf(x)<rk);
-  const same=all.filter(x=>!br.length||!userBranches(x).length||userBranches(x).some(b=>br.includes(b)));
-  return same.length?same:all; }
+function subordinatesOf(u){ const rk=rankOf(u), su=subunitsOf(u);
+  if(!su.length) return [];
+  return DB.users.filter(x=>x.id!==u.id&&rankOf(x)>0&&rankOf(x)<rk&&subunitsOf(x).some(b=>su.includes(b))); }
 const reqLines = q => DB.loans.filter(l=>l.reqId===q.id);
 const reqOf = id => (DB.requests||[]).find(q=>q.id===id);
 const isChargeForm = f => f==='consumable'||f==='chemical';
@@ -257,7 +256,7 @@ function requestView(el, q){
     else if(a==='save'){ H('บันทึกข้อมูลรายการ'); }
     else if(a==='assign'){ const subs=subordinatesOf(ME);
       const grp=[['scistaff','พนักงานวิทยาศาสตร์'],['staff','พนักงานห้องทดลอง']].map(([k,lab])=>[lab,subs.filter(u=>rankOf(u)===RANK[k])]).filter(x=>x[1].length);
-      const m=modal('มอบหมายงานจัดเตรียม',`<p style="margin-top:0">${esc(q.ref)} · ${esc(f.short)} · ${L.length} รายการ</p><p class="small muted">มอบหมายได้ตามลำดับขั้น: นักวิทยาศาสตร์ → พนักงานวิทยาศาสตร์ → พนักงานห้องทดลอง</p>
+      const m=modal('มอบหมายงานจัดเตรียม',`<p style="margin-top:0">${esc(q.ref)} · ${esc(f.short)} · ${L.length} รายการ</p><p class="small muted">มอบหมายได้ตามลำดับขั้น นักวิทยาศาสตร์ → พนักงานวิทยาศาสตร์ → พนักงานห้องทดลอง ภายในแขนงเดียวกัน (${esc(subunitsOf(ME).join(', '))})</p>
         <div class="f"><label>มอบหมายให้ *</label><select id="to">${grp.map(([lab,us])=>`<optgroup label="${lab}">${us.map(u=>`<option value="${u.id}">${esc(u.name)}${unitLabel(u)?' — '+esc(unitLabel(u)):''}</option>`).join('')}</optgroup>`).join('')}</select></div>
         <div class="f"><label>รายละเอียดงาน / หมายเหตุ</label><input type="text" id="why" placeholder="เช่น เตรียมให้ครบก่อนบ่ายสอง"></div>`,{foot:`<button class="btn" data-ok>มอบหมาย</button>`});
       $('[data-ok]',m.el).onclick=async()=>{ const to=$('#to',m.el).value; if(!to){ toast('เลือกผู้รับมอบหมาย'); return; } const why=$('#why',m.el).value.trim();
