@@ -562,6 +562,16 @@ PAGES.claims = (el,args) => {
   $$('[data-go]').forEach(d=>d.onclick=()=>location.hash='#/claims/'+d.dataset.go);
 };
 function sortedLines(lines){ return lines.slice().sort((a,b)=>(DOC_ORDER[a.docType]-DOC_ORDER[b.docType])||String(a.date).localeCompare(String(b.date))||String(a.book).localeCompare(String(b.book),'th',{numeric:true})); }
+function checklistFor(c){
+  const L=c.lines||[], has=k=>L.some(l=>l.docType===k);
+  if(!L.length) return [];
+  return (DB.settings.checklist||[]).map((t,i)=>({t,i})).filter(({t})=>{
+    if(t.includes('สลิป')) return L.some(l=>l.pay==='transfer');
+    if(t.includes('ใบรับรองแทนใบเสร็จ')) return has('cert');
+    if(t.includes('ใบสำคัญรับเงิน')) return has('voucher');
+    if(t.includes('ใบเสร็จรับเงิน')||t.includes('บิลเงินสด ที่สมบูรณ์')) return has('full');
+    return true; });
+}
 function claimEditor(el, c){
   const isNew=!c; const gs=myGroups().filter(g=>g.sciId&&yearOpen(g.year));
   if(isNew&&!gs.length){ el.innerHTML='<div class="empty">ยังไม่มีกลุ่มโครงงานที่เปิดรับข้อมูล (กลุ่มต้องผูกนักวิทยาศาสตร์แล้ว และปีการศึกษายังเปิดรับข้อมูล)</div>'; return; }
@@ -592,7 +602,7 @@ function claimEditor(el, c){
     <div class="row" style="justify-content:flex-end;margin-top:12px"><div style="font-size:20px;font-weight:700">รวม <span class="num" id="tot">${money(claimTotal(c))}</span> บาท</div></div></div>
     <div class="card"><h2>นักศึกษาผู้ประสานงาน (ครั้งนี้)</h2><div class="grid g2"><div class="f"><label>ชื่อในใบปะหน้า</label><select id="coord">${g.members.map(id=>`<option value="${id}" ${id===c.coordinatorId?'selected':''}>${esc(uname(id))} · ${esc(user(id).phone||'ไม่มีเบอร์')}</option>`).join('')}</select></div><div class="f"><label>เบอร์ติดต่อ</label><input type="tel" id="coph" value="${esc(c.coordinatorPhone??(user(c.coordinatorId).phone||''))}"></div></div></div>
     <div class="card"><h2>บัญชีรับเงิน</h2><div class="grid g3"><div class="f"><label>ธนาคาร</label><input type="text" id="bk" value="${esc(c.bank.bank)}"></div><div class="f"><label>ชื่อบัญชี</label><input type="text" id="bn" value="${esc(c.bank.name)}"></div><div class="f"><label>หมายเลขบัญชี</label><input type="text" id="bno" value="${esc(c.bank.no)}" inputmode="numeric"></div></div></div>
-    <div class="card"><h2>เช็กลิสต์หลักฐาน</h2>${DB.settings.checklist.map((t,i)=>`<label class="check"><input type="checkbox" data-ck="${i}" ${c.checks[i]?'checked':''}> <span>${esc(t)}</span></label>`).join('')}
+    <div class="card"><h2>เช็กลิสต์หลักฐานที่ต้องแนบ</h2>${(()=>{ const need=checklistFor(c); return need.length?`<p class="small muted" style="margin-top:-6px">แสดงเฉพาะเอกสารที่คำขอนี้ต้องแนบ ตามประเภทใบเสร็จและวิธีชำระเงินที่กรอก</p>${need.map(({t,i})=>`<label class="check"><input type="checkbox" data-ck="${i}" ${c.checks[i]?'checked':''}> <span>${esc(t.replace(/\s*\(ถ้ามี\)/,''))}</span></label>`).join('')}`:'<p class="small muted" style="margin:0">เพิ่มรายการใบเสร็จก่อน ระบบจะแสดงเอกสารที่ต้องแนบให้</p>'; })()}
     <div class="note o" style="margin-top:10px">ใบเสร็จที่สมบูรณ์ต้องมี <b>เลขประจำตัวผู้เสียภาษีของผู้ขาย</b> และ<b>จำนวนเงินทั้งตัวเลขและตัวหนังสือ</b> · ถ้าไม่ได้ชำระเป็นเงินสด ให้แนบ<b>สลิปการโอนเงินไปยังผู้ขาย พิมพ์ลงกระดาษ A4</b> (ชื่อเจ้าของบัญชีไม่ต้องตรงกับผู้รับเงินในบิล) · บิลที่เล็กกว่า A4 ให้<b>แปะลงบนกระดาษ A4</b> · <b>ห้ามใช้กระดาษ Reuse</b> · ใบรับรองแทนใบเสร็จ<b>ผู้ยื่นต้องลงนาม</b> · <a href="forms/sample-receipt.pdf" target="_blank" rel="noopener">ดูตัวอย่างใบเสร็จที่สมบูรณ์</a></div>
     <div class="note" style="margin-top:10px">ค่าใช้จ่ายเบิกได้เฉพาะ ค่าวัสดุ อุปกรณ์ สารเคมี วัตถุดิบ ตัวอย่างอาหาร ค่าน้ำมันรถ ค่าถ่ายเอกสาร — ค่าคู่มือต่าง ๆ ค่าที่พัก ค่าใช้จ่ายเกี่ยวกับการถ่ายรูป เบิกไม่ได้</div></div>
     <div class="row"><button class="btn ${isNew?'o':''}" id="save">${isNew?'ส่งคำขอเบิก':'บันทึก'}</button><a class="btn g" href="#/claims${isNew?'':'/'+c.id}">ยกเลิก</a></div>`;
