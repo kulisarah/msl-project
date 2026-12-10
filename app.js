@@ -354,7 +354,16 @@ function render(){
   window.scrollTo(0,0);
 }
 window.addEventListener('hashchange', ()=>{ $('#modal-root').innerHTML=''; render(); });
-function logout(){ setSession(null); location.hash='#/home'; render(); }
+async function logout(){ if(!DEMO){ try{ await api('logout',{push:localStorage.getItem('msl_push')||''}); }catch(e){} localStorage.removeItem('msl_push'); } setSession(null); if(!DEMO) await Store.load(); location.hash='#/home'; render(); }
+/* ---------- live sync (โหมดใช้งานจริง): ดึงข้อมูลล่าสุดเป็นระยะ ---------- */
+let _snap='';
+async function syncNow(force){
+  if(DEMO||!ME||_syncing) return; const busy=()=>document.querySelector('.modal')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))||/\/(new|edit)(\/|$)/.test(location.hash);
+  if(!force&&busy()) return; _syncing=true;
+  try{ const r=await api('load',{}); const s=JSON.stringify(r.db); if(s!==_snap){ _snap=s; DB=r.db; const me=DB.users.find(u=>u.id===ME.id); if(!me){ setSession(null); render(); return; } ME=me; if(!busy()){ const y=window.scrollY; render(); window.scrollTo(0,y); } } }catch(e){ console.warn(e); } finally{ _syncing=false; } }
+let _syncing=false;
+setInterval(()=>{ if(document.visibilityState==='visible') syncNow(); }, 60000);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') syncNow(); });
 function rerender(){ render(); }
 
 /* ---------- login ---------- */
@@ -374,7 +383,7 @@ function renderLogin(){
       ${demoList}<p class="foot">v${esc(CFG.VERSION)}</p></section></div>`;
   $('#lf').onsubmit = async e => { e.preventDefault(); const id=$('#le').value.trim().toLowerCase(), pw=$('#lp').value;
     if(DEMO){ const u=DB.users.find(x=>x.email.toLowerCase()===id||(x.studentId||'')===id); if(!u||u.pw!==pw){ toast('อีเมลหรือรหัสผ่านไม่ถูกต้อง'); return; } setSession(u); render(); return; }
-    try{ const r=await api('login',{login:id,password:pw}); await Store.load(); setSession(DB.users.find(u=>u.id===r.uid), r.token); render(); }catch(err){ toast('เข้าสู่ระบบไม่สำเร็จ: '+err.message); } };
+    try{ const r=await api('login',{login:id,password:pw,device:navigator.userAgent}); localStorage.setItem(LS_SES, JSON.stringify({uid:r.uid, token:r.token, role:null})); await Store.load(); const u=DB.users.find(x=>x.id===r.uid); if(!u) throw new Error('ไม่พบบัญชีผู้ใช้'); setSession(u, r.token); render(); PUSH.refresh(); }catch(err){ toast('เข้าสู่ระบบไม่สำเร็จ: '+err.message); } };
   $$('[data-demo]').forEach(b=>b.onclick=()=>{ const u=user(b.dataset.demo); setSession(u,'',b.dataset.r); location.hash='#/home'; render(); });
 }
 function renderForceChange(){
@@ -409,6 +418,7 @@ PAGES.home = el => {
     html+=`<div class="grid g4" style="margin-bottom:16px"><div class="stat p"><div class="l">กลุ่มโครงงาน</div><div class="v">${gs.length}</div></div><div class="stat"><div class="l">งบรวม</div><div class="v">${money0(sum(all,b=>b.total))}</div></div><div class="stat"><div class="l">ใช้ไปแล้ว</div><div class="v">${money0(sum(all,b=>b.used))}</div></div><div class="stat o"><div class="l">รอเบิก</div><div class="v">${money0(sum(all,b=>b.pending))}</div></div></div>`;
     html+=`<div class="card"><h2>สรุปตามสาขา</h2>${branchSummaryTable()}</div>`;
   }
+  if(!DEMO&&['off','ios'].includes(PUSH.state())&&localStorage.getItem('msl_pushask')!=='no') html+=`<div class="note" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${icon('bell')}<span style="flex:1;min-width:200px">${PUSH.state()==='ios'?'อยากได้แจ้งเตือนบน iPhone/iPad? เพิ่มแอปไปยังหน้าจอโฮมก่อน แล้วเปิดการแจ้งเตือนในหน้าโปรไฟล์':'เปิดการแจ้งเตือนบนเครื่องนี้ จะได้รู้ทันทีเมื่อมีเรื่องในบัญชีของคุณ'}</span>${PUSH.state()==='off'?'<button class="btn sm o" data-push="on">เปิดการแจ้งเตือน</button>':''}<button class="btn sm g" id="pushno">ไม่ต้องเตือน</button></div>`;
   const p=periodOf(), qe=quarterEnd(p.fy,p.q), rem=workdaysBefore(qe,DB.settings.reminderDays||7);
   html+=`<div class="note o">รอบเบิกเงินสดย่อยไตรมาส ${p.q}/${p.fy} สิ้นสุด ${thDate(qe)} — ระบบจะส่งอีเมลเตือนวันที่ ${thDate(rem)} (${DB.settings.reminderDays||7} วันทำการก่อนสิ้นไตรมาส)</div>`;
   if(!['admin','exec','head'].includes(r)){
@@ -416,7 +426,7 @@ PAGES.home = el => {
     html+=gs.map(budgetCard).join('');
     if(r==='student'&&gs.some(g=>g.sciId&&yearOpen(g.year))) html+=`<div class="row"><a class="btn" href="#/loans/new">${icon('plus')}ขอยืม/เบิกของ</a><a class="btn o" href="#/claims/new">${icon('receipt')}ยื่นเบิกเงินสดย่อย</a></div>`;
   }
-  el.innerHTML=html;
+  el.innerHTML=html; bindPush(el); const pn=$('#pushno'); if(pn) pn.onclick=()=>{ localStorage.setItem('msl_pushask','no'); rerender(); };
 };
 function branchSummaryTable(){
   const rows=Object.keys(BRANCHES).filter(brOk).map(br=>{ const gs=DB.groups.filter(g=>g.branch===br).map(budget); return [br,gs.length,sum(gs,b=>b.total),sum(gs,b=>b.cse),sum(gs,b=>b.bills),sum(gs,b=>b.used),sum(gs,b=>b.left)]; });
@@ -866,6 +876,14 @@ PAGES.settings = el => {
 };
 
 /* ---------- pages: profile / about ---------- */
+function pushCard(){ if(DEMO) return '';
+  const st=PUSH.state(); const T={on:'<span class="chip ok">เปิดอยู่บนเครื่องนี้</span>',off:'<span class="chip">ยังไม่เปิดบนเครื่องนี้</span>',denied:'<span class="chip bad">เครื่องนี้บล็อกการแจ้งเตือน</span>',ios:'<span class="chip warn">ต้องเพิ่มไปยังหน้าจอโฮมก่อน</span>',unsupported:'<span class="chip">เครื่องนี้ไม่รองรับ</span>'};
+  const help={off:'เปิดแล้วจะมีแจ้งเตือนเด้งบนมือถือ/แท็บเล็ต/คอมพิวเตอร์เครื่องนี้ เมื่อมีเรื่องในบัญชีของคุณ แม้ไม่ได้เปิดแอปอยู่',on:'ถ้าออกจากระบบ เครื่องนี้จะหยุดรับแจ้งเตือนของบัญชีนี้',denied:'ไปที่การตั้งค่าของเบราว์เซอร์/เครื่อง → การแจ้งเตือน → อนุญาตให้เว็บไซต์นี้ แล้วกลับมากดเปิดอีกครั้ง',ios:'บน iPhone/iPad: เปิดเว็บนี้ใน Safari → กดปุ่มแชร์ → "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดแอปจากไอคอนบนหน้าจอโฮม จึงจะเปิดการแจ้งเตือนได้ (iOS 16.4 ขึ้นไป)',unsupported:'ลองใช้ Chrome บน Android/คอมพิวเตอร์ หรือ Safari บน iPhone/iPad (เพิ่มไปยังหน้าจอโฮม)'};
+  return `<div class="card"><div class="head-row"><h2 style="margin:0">${icon('bell')} แจ้งเตือนบนเครื่องนี้</h2>${T[st]}</div><p class="small muted">${help[st]}</p><div class="row">${st==='off'||st==='denied'?'<button class="btn o" data-push="on">เปิดการแจ้งเตือน</button>':''}${st==='on'?'<button class="btn g" data-push="test">ส่งแจ้งเตือนทดสอบ</button><button class="btn g" data-push="off">ปิดบนเครื่องนี้</button>':''}</div></div>`; }
+function bindPush(el){ $$('[data-push]',el).forEach(b=>b.onclick=async()=>{ b.disabled=true; try{
+  if(b.dataset.push==='on'){ localStorage.removeItem('msl_push_off'); await PUSH.enable(); toast('เปิดการแจ้งเตือนแล้ว'); }
+  else if(b.dataset.push==='off'){ await PUSH.disable(); localStorage.setItem('msl_push_off','1'); toast('ปิดการแจ้งเตือนบนเครื่องนี้แล้ว'); }
+  else { await api('pushTest',{}); toast('ส่งแล้ว — รอสักครู่'); } }catch(e){ toast(e.message); } b.disabled=false; rerender(); }); }
 PAGES.profile = el => {
   const pend=DB.profileReqs.find(p=>p.uid===ME.id&&p.status==='pending');
   const last=DB.profileReqs.filter(p=>p.uid===ME.id&&p.status!=='pending').sort((x,y)=>String(y.decidedAt||y.at).localeCompare(String(x.decidedAt||x.at)))[0];
@@ -883,9 +901,10 @@ PAGES.profile = el => {
     <div class="row"><button class="btn" id="sv">บันทึก</button><button class="btn g" id="cc">ยกเลิก</button></div></div>`
   :`<div class="card"><div class="row" style="align-items:flex-start;gap:20px">${avatar(ME,'lg')}<div style="flex:1;min-width:240px">${info}</div></div></div>`}
   ${(ME.trainings||[]).length?`<div class="card"><h2>การอบรมการใช้เครื่องมือ</h2><div class="items">${ME.trainings.map(t=>`<div class="item"><div><div class="t">${esc(t.instrument)}</div><div class="m">ผ่านการอบรมเมื่อ ${thDate(t.date)} · ผู้สอน ${esc(uname(t.sciId))}${t.selfUse?' · <b style="color:var(--ok)">อนุญาตให้ใช้งานด้วยตนเองได้</b>':''}</div></div></div>`).join('')}</div></div>`:''}
+  ${pushCard()}
   <div class="card"><h2>เปลี่ยนรหัสผ่าน</h2><div class="grid g2"><div class="f"><label>รหัสผ่านใหม่</label><input id="p1" type="password" autocomplete="new-password"></div><div class="f"><label>ยืนยัน</label><input id="p2" type="password" autocomplete="new-password"></div></div><button class="btn g" id="cp">เปลี่ยนรหัสผ่าน</button></div>`;
   if(last&&!last.seen&&!pend){ last.seen=true; Store.put('profileReqs',last); }
-  const eb=$('#edit'); if(eb) eb.onclick=()=>{ PAGES.profile._edit=true; rerender(); };
+  const eb=$('#edit'); if(eb) eb.onclick=()=>{ PAGES.profile._edit=true; rerender(); }; bindPush(el);
   if(edit){
     const showPh=()=>{ $('#phv').innerHTML=avatar(Object.assign({},ME,{photo}),'lg'); };
     $('#ph').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; if(!/^image\//.test(f.type)){ toast('เลือกไฟล์รูปภาพ'); return; } const url=await readFile(e.target,false); const img=new Image(); img.onload=()=>{ const c=document.createElement('canvas'); const s=320; c.width=c.height=s; const k=Math.max(s/img.width,s/img.height); c.getContext('2d').drawImage(img,(s-img.width*k)/2,(s-img.height*k)/2,img.width*k,img.height*k); photo=c.toDataURL('image/jpeg',.84); showPh(); toast('เลือกรูปแล้ว กดบันทึกเพื่อใช้รูปนี้'); }; img.onerror=()=>toast('อ่านไฟล์รูปไม่ได้'); img.src=url; };
@@ -917,7 +936,7 @@ PAGES.about = el => {
 /* ---------- boot ---------- */
 async function boot(){
   try{ await Store.load(); }catch(e){ $('#app').innerHTML=`<div class="boot">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message)}</div>`; return; }
-  loadSession(); if(!location.hash) location.hash='#/home'; render();
+  loadSession(); if(!location.hash) location.hash='#/home'; render(); if(!DEMO&&ME){ _snap=JSON.stringify(DB); setTimeout(()=>PUSH.refresh(),1500); }
   if('serviceWorker' in navigator){ const had=!!navigator.serviceWorker.controller; let rl=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(had&&!rl){ rl=true; location.reload(); } });
     navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{ r.update().catch(()=>{}); document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') r.update().catch(()=>{}); }); }).catch(()=>{}); }
