@@ -355,7 +355,7 @@ function nav(){
   if(!isStaffRole(r)) items.push(['claims','เงินสดย่อย','receipt']);
   if(r!=='exec') items.push(['training','นัดสอนเครื่องมือ','cal']);
   if(r!=='student') items.push(['groups','กลุ่มโครงงาน','users']);
-  if(['admin','exec','head','sci'].includes(r)) items.push(['dash','ภาพรวมงบ','chart']);
+  if(['admin','exec','head','sci'].includes(r)) items.push(['dash',r==='sci'?'งบกลุ่ม/สาขา':'ภาพรวมงบ','chart']);
   if(['admin','exec','head','sci'].includes(r)) items.push(['reports','รายงานงบ','receipt']);
   items.push(['docs','เอกสาร','file']);
   if(r==='admin'){ items.push(['users','ผู้ใช้','user']); items.push(['mail','อีเมลที่ส่ง','mail']); items.push(['settings','ตั้งค่า','cog']); }
@@ -504,7 +504,7 @@ PAGES.home = el => {
   html+=`<div class="note o">รอบเบิกเงินสดย่อยไตรมาส ${p.q}/${p.fy} (ปีงบประมาณ ${p.fy} · ภาค ${termsOfFy(p.fy)}) สิ้นสุด ${thDate(qe)} — ระบบจะส่งอีเมลเตือนวันที่ ${thDate(rem)} (${DB.settings.reminderDays||7} วันทำการก่อนสิ้นไตรมาส)</div>`;
   if(!['admin','exec','head'].includes(r)){
     if(!gs.length) html+=`<div class="empty">ยังไม่มีกลุ่มโครงงานที่เกี่ยวข้อง</div>`;
-    html+=gs.map(budgetCard).join('');
+    if(!isStaffRole(r)) html+=gs.map(budgetCard).join('');
     if(r==='student'&&gs.some(g=>g.sciId&&yearOpen(g.year))) html+=`<div class="row"><a class="btn" href="#/loans/new">${icon('plus')}ขอยืม/เบิกของ</a><a class="btn o" href="#/claims/new">${icon('receipt')}ยื่นเบิกเงินสดย่อย</a></div>`;
   }
   el.innerHTML=html; bindPush(el); const pn=$('#pushno'); if(pn) pn.onclick=()=>{ localStorage.setItem('msl_pushask','no'); rerender(); };
@@ -813,7 +813,7 @@ PAGES.groups = (el,args) => {
   const r=myRole(), isAdmin=r==='admin';
   const gs=myGroupsF().filter(g=>g.sciId||isAdmin||['exec','head'].includes(r));
   const pending=DB.groups.filter(g=>!g.sciId && brOk(g.branch) && (isAdmin || (r==='sci' && userBranches(ME).includes(g.branch))));
-  const card=g=>{const b=budget(g);return `<div class="item click" data-go="${g.id}"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div>${g.titleEn?`<div class="m">${esc(g.titleEn)}</div>`:''}<div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year} (ปีงบ ${fyOfTerm(g.term,g.year)})${yearOpen(g.year)?'':' <span class="chip">ปิดรับข้อมูลแล้ว</span>'} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))} · ${g.sciId?'นักวิทย์ '+esc(uname(g.sciId)):'<span class="chip warn">ยังไม่ผูกนักวิทย์</span>'}</div></div><div class="right"><div class="small muted">คงเหลือ</div><div class="num" style="font-weight:700;color:${b.left<0?'var(--bad)':'var(--ok)'}">${money(b.left)}</div></div></div>`;};
+  const card=g=>{const b=budget(g);return `<div class="item click" data-go="${g.id}"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div>${g.titleEn?`<div class="m">${esc(g.titleEn)}</div>`:''}<div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year} (ปีงบ ${fyOfTerm(g.term,g.year)})${yearOpen(g.year)?'':' <span class="chip">ปิดรับข้อมูลแล้ว</span>'} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))} · ${g.sciId?'นักวิทย์ '+esc(uname(g.sciId)):'<span class="chip warn">ยังไม่ผูกนักวิทย์</span>'}</div></div>${isStaffRole(myRole())?'':`<div class="right"><div class="small muted">คงเหลือ</div><div class="num" style="font-weight:700;color:${b.left<0?'var(--bad)':'var(--ok)'}">${money(b.left)}</div></div>`}</div>`;};
   el.innerHTML=`<div class="head-row"><div><h1>กลุ่มโครงงาน</h1><p class="sub">${gs.length} กลุ่ม</p></div>${isAdmin?`<div class="row"><button class="btn g" id="tpl">${icon('dl')}เทมเพลตข้อมูลโครงงาน (Excel)</button><button class="btn" id="upb">${icon('up')}อัปโหลดข้อมูลโครงงาน</button></div>`:''}</div>
   ${pending.length?`<div class="card" style="border-color:var(--o300)"><h2>รอผูกนักวิทยาศาสตร์ผู้ดูแล (${pending.length})</h2><p class="small muted" style="margin-top:-6px">ตรวจข้อมูลกลุ่ม แล้วเลือกนักวิทยาศาสตร์และพนักงานที่ดูแล</p><div class="items">${pending.map(g=>`<div class="item"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div>${g.titleEn?`<div class="m">${esc(g.titleEn)}</div>`:''}<div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))}</div></div><div class="row"><a class="btn sm g" href="#/groups/${g.id}">ดูข้อมูล</a><button class="btn sm o" data-bind="${g.id}">ผูกนักวิทย์</button></div></div>`).join('')}</div></div>`:''}
   ${gs.length?`<div class="items">${gs.map(card).join('')}</div>`:(pending.length?'':'<div class="empty">ยังไม่มีกลุ่ม</div>')}`;
@@ -872,7 +872,7 @@ function uploadGroupsDialog(){
 function groupView(el,g){
   if(!g){ el.innerHTML='<div class="empty">ไม่พบกลุ่ม</div>'; return; }
   const canEdit=myRole()==='admin'||(myRole()==='sci'&&(g.sciId===ME.id||(!g.sciId&&userBranches(ME).includes(g.branch))));
-  el.innerHTML=`<a href="#/groups" class="small">← กลุ่มโครงงาน</a>${g.titleEn?`<p class="small muted" style="margin:4px 0 0">${esc(g.titleEn)}</p>`:''}${budgetCard(g)}
+  el.innerHTML=`<a href="#/groups" class="small">← กลุ่มโครงงาน</a>${g.titleEn?`<p class="small muted" style="margin:4px 0 0">${esc(g.titleEn)}</p>`:''}${isStaffRole(myRole())?'':budgetCard(g)}
   <div class="grid g2"><div class="card"><div class="head-row"><h2 style="margin:0">สมาชิก (${g.members.length} คน)</h2></div><div class="tw"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>ติดต่อ</th></tr></thead><tbody>${g.members.map(id=>{const u=user(id);return `<tr><td>${esc(u.studentId||'')}</td><td>${esc(u.name)}</td><td class="small">${esc(u.email)}<br>${esc(u.phone||'')}${(u.trainings||[]).length?`<div style="margin-top:4px">${u.trainings.map(t=>`<span class="chip ok" title="ผ่านการอบรม ${thDate(t.date)}">${esc(t.instrument)}</span>`).join(' ')}</div>`:''}</td></tr>`;}).join('')}</tbody></table></div></div>
   <div class="card"><h2>ผู้ดูแล</h2><p>อาจารย์ที่ปรึกษา: <b>${esc(uname(g.advisorId))}</b> <span class="small muted">${esc(user(g.advisorId).email||'')} ${esc(user(g.advisorId).phone||'')}</span><br>นักวิทยาศาสตร์ผู้ดูแล: ${g.sciId?`<b>${esc(uname(g.sciId))}</b>`:'<span class="chip warn">ยังไม่ผูก</span>'}<br>พนักงานที่ตรวจรับคืน: ${(g.staffIds||[]).map(uname).map(esc).join(', ')||'-'}</p>
   ${canEdit?`<div class="row"><button class="btn o" id="bd">${g.sciId?'เปลี่ยนนักวิทย์/พนักงาน':'ผูกนักวิทย์'}</button><button class="btn g" id="eg">แก้ไขข้อมูลกลุ่ม</button></div>`:''}</div></div>`;
@@ -899,7 +899,7 @@ PAGES.reports = el => {
   const tw=$('#rtw'); const setFull=on=>{ tw.classList.toggle('full',on); document.body.style.overflow=on?'hidden':''; };
   $('#full').onclick=()=>setFull(true); $('#xfull').onclick=()=>setFull(false);
   document.onkeydown=e=>{ if(e.key==='Escape'&&tw.classList.contains('full')) setFull(false); };
-  $$('[data-rep]').forEach(b=>b.onclick=()=>runPdf(b,()=>reportPdf(periodOf().fy, br)));
+  $$('[data-rep]').forEach(b=>b.onclick=()=>runPdf(b,()=>reportPdf(periodOf().fy, ['admin','exec','head'].includes(myRole())?br:'mine')));
 };
 
 /* ---------- pages: docs ---------- */
