@@ -134,10 +134,10 @@ const ITEM_TYPES = ['วัสดุถาวร','วัสดุสิ้น�
 const DOC_TYPES = {full:'ใบเสร็จสมบูรณ์', cert:'ใบรับรองแทนใบเสร็จ', voucher:'ใบสำคัญรับเงิน'};
 const DOC_ORDER = {full:0, cert:1, voucher:2};
 const CLAIM_ST = {
-  submitted:{t:'ยื่นแล้ว',c:'info'}, received:{t:'นักวิทย์ได้รับเอกสาร',c:''}, returned:{t:'ตีกลับให้แก้',c:'bad'},
-  finance:{t:'ส่งการเงินแล้ว',c:'o'}, fin_returned:{t:'การเงินตีกลับ',c:'bad'}, approved:{t:'การเงินอนุมัติ',c:'warn'}, transferred:{t:'โอนแล้ว',c:'ok'}, cancelled:{t:'ยกเลิก',c:''}
+  submitted:{t:'ยื่นแล้ว',c:'info'}, received:{t:'ตรวจเอกสาร',c:''}, returned:{t:'ตีกลับให้แก้',c:'bad'},
+  finance:{t:'ส่งเบิกแล้ว',c:'o'}, fin_returned:{t:'การเงินตีกลับ',c:'bad'}, approved:{t:'ส่งเบิกแล้ว',c:'o'}, transferred:{t:'จ่ายคืนแล้ว',c:'ok'}, cancelled:{t:'ยกเลิก',c:''}
 };
-const CLAIM_FLOW = ['submitted','received','finance','approved','transferred'];
+const CLAIM_FLOW = ['submitted','received','finance','transferred']; // ยื่นแล้ว → ตรวจเอกสาร → ส่งเบิกแล้ว → จ่ายคืนแล้ว (approved = ข้อมูลเก่า นับเป็นส่งเบิกแล้ว)
 const LOAN_ST = {
   requested:{t:'รออนุมัติ',c:'info'}, rejected:{t:'ไม่อนุมัติ',c:'bad'}, issued:{t:'ยืมอยู่',c:'o'}, dispensed:{t:'เบิกแล้ว',c:'ok'},
   returned:{t:'คืนแล้ว',c:'ok'}, damaged:{t:'ชำรุด',c:'bad'}, lost:{t:'สูญหาย',c:'bad'}, failed:{t:'เสีย/ใช้ไม่ได้',c:'bad'}, boughtback:{t:'ซื้อคืนแล้ว',c:''}
@@ -226,14 +226,14 @@ function seed(){
 }
 
 /* ---------- data store ---------- */
-function migrate(){ let mc=false; DB.users.forEach(u=>{ if(!u.subunits&&SEED_SUBUNITS[u.id]){ u.subunits=SEED_SUBUNITS[u.id].slice(); mc=true; } }); if(mc) Store.persist(); if(!DB.notifs){ DB.notifs=[]; } if(!DB.returns){ DB.returns=[]; } if(!DB.requests){ DB.requests=[]; } if(!DB.trainings){ DB.trainings=[]; } if(!DB.settings.bookingUrl){ DB.settings.bookingUrl='https://cseweb.wu.ac.th/equipment_database_cse/'; } if(window.ensureRequests) ensureRequests(); if(!DB.settings.years){ DB.settings.years=[{year:2569,open:true}]; Store.persist(); } DB.settings.forms=DB.settings.forms||{}; if(!DB.settings.forms.cert){ DB.settings.forms.cert='forms/cert-receipt.pdf'; Store.persist(); } const ck=DB.settings.checklist||[]; if(!ck.some(t=>t.includes('Reuse'))){ DB.settings.checklist=seed().settings.checklist; Store.persist(); } }
+function migrate(){ let mc=false; DB.users.forEach(u=>{ if(!u.subunits&&SEED_SUBUNITS[u.id]){ u.subunits=SEED_SUBUNITS[u.id].slice(); mc=true; } }); if(mc) Store.persist(); if(!DB.notifs){ DB.notifs=[]; } if(!DB.slips){ DB.slips=[]; } if(!DB.returns){ DB.returns=[]; } if(!DB.requests){ DB.requests=[]; } if(!DB.trainings){ DB.trainings=[]; } if(!DB.settings.bookingUrl){ DB.settings.bookingUrl='https://cseweb.wu.ac.th/equipment_database_cse/'; } if(window.ensureRequests) ensureRequests(); if(!DB.settings.years){ DB.settings.years=[{year:2569,open:true}]; Store.persist(); } DB.settings.forms=DB.settings.forms||{}; if(!DB.settings.forms.cert){ DB.settings.forms.cert='forms/cert-receipt.pdf'; Store.persist(); } const ck=DB.settings.checklist||[]; if(!ck.some(t=>t.includes('Reuse'))){ DB.settings.checklist=seed().settings.checklist; Store.persist(); } }
 let DB = null, ME = null;
 const Store = {
   async load(){
     if(DEMO){ try{ DB = JSON.parse(localStorage.getItem(LS_DB)); }catch(e){} if(!DB||!DB.settings){ DB = seed(); this.persist(); } migrate(); return; }
     const tok=(JSON.parse(localStorage.getItem(LS_SES)||'{}')).token;
-    if(!tok){ DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],trainings:[],notifs:[],returns:[],seq:{},meta:{}}; return; }
-    try{ const r = await api('load',{}); DB = r.db; }catch(e){ localStorage.removeItem(LS_SES); DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],requests:[],trainings:[],notifs:[],returns:[],seq:{},meta:{}}; }
+    if(!tok){ DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],slips:[],requests:[],trainings:[],notifs:[],returns:[],seq:{},meta:{}}; return; }
+    try{ const r = await api('load',{}); DB = r.db; }catch(e){ localStorage.removeItem(LS_SES); DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],slips:[],requests:[],trainings:[],notifs:[],returns:[],seq:{},meta:{}}; }
   },
   persist(){ if(DEMO){ try{ localStorage.setItem(LS_DB, JSON.stringify(DB)); }catch(e){ toast('พื้นที่เก็บข้อมูลในเครื่องเต็ม'); } } },
   async put(table,row){ const arr=DB[table]; const i=arr.findIndex(x=>x.id===row.id); if(i>=0) arr[i]=row; else arr.push(row); this.persist(); if(!DEMO) await api('put',{table,row}); return row; },
@@ -737,8 +737,35 @@ function claimEditor(el, c){
   };
   draw();
 }
+/* ---------- สลิปหลักฐานการจ่ายคืน ---------- */
+async function fileToSlip(f){
+  if(f.type==='application/pdf'){ if(f.size>1.5e6) throw new Error('ไฟล์ PDF ต้องไม่เกิน 1.5 MB — แนะนำถ่ายภาพหน้าจอสลิปแทน'); const data=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(f); }); return {name:f.name,type:f.type,data}; }
+  if(!/^image\//.test(f.type)) throw new Error('รองรับเฉพาะรูปภาพหรือ PDF');
+  const url=URL.createObjectURL(f); const img=await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error('เปิดรูปไม่ได้')); i.src=url; });
+  const k=Math.min(1,1400/Math.max(img.width,img.height)); const cv=document.createElement('canvas'); cv.width=Math.round(img.width*k); cv.height=Math.round(img.height*k);
+  const x=cv.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,cv.width,cv.height); x.drawImage(img,0,0,cv.width,cv.height); URL.revokeObjectURL(url);
+  return {name:f.name.replace(/\.[^.]+$/,'')+'.jpg',type:'image/jpeg',data:cv.toDataURL('image/jpeg',0.8)};
+}
+function payDialog(c,fix){ return new Promise(res=>{
+  const def=fix?c.transferredAmount:(c.approvedAmount??c.allowedAmount??claimTotal(c));
+  const m=modal(fix?'แก้ยอด/เปลี่ยนสลิปการจ่ายคืน':'บันทึกจ่ายคืนแล้ว',`<p class="small muted" style="margin-top:0">${esc(c.ref)} · ยอดที่ส่งเบิก ${money(c.allowedAmount??claimTotal(c))} บาท · โอนเข้าบัญชี ${esc(c.bank.bank||'-')} ${esc(c.bank.name||'')} ${esc(c.bank.no||'')}</p>
+    <div class="f"><label>ยอดที่จ่ายคืนจริง (บาท) — ระบบหักงบกลุ่มตามยอดนี้</label><input type="number" id="pa" min="0" step="0.01" value="${Number(def||0).toFixed(2)}"></div>
+    <div class="f"><label>สลิปหลักฐานการโอน (รูปภาพ หรือ PDF)${fix?' — เว้นว่างถ้าไม่เปลี่ยน':''}</label><input type="file" id="pf" accept="image/*,application/pdf"><div id="pp" style="margin-top:8px"></div></div>
+    <p class="small muted">ผู้เบิกและสมาชิกกลุ่มจะได้รับแจ้งเตือน และกดดูสลิปได้ในหน้าคำขอเบิก</p>`,{foot:`<button class="btn g" data-no>ยกเลิก</button><button class="btn o" data-ok>บันทึก</button>`});
+  let slip=null;
+  $('#pf',m.el).onchange=async e=>{ const f=e.target.files[0]; slip=null; $('#pp',m.el).innerHTML=''; if(!f) return; try{ $('#pp',m.el).innerHTML='<span class="small muted">กำลังเตรียมไฟล์…</span>'; slip=await fileToSlip(f); $('#pp',m.el).innerHTML=slip.type==='application/pdf'?`<span class="chip ok">${esc(slip.name)}</span>`:`<img src="${slip.data}" alt="" style="max-width:100%;max-height:260px;border-radius:10px;border:1px solid var(--line)">`; }catch(err){ $('#pp',m.el).innerHTML=''; e.target.value=''; toast(err.message); } };
+  $('[data-no]',m.el).onclick=()=>{ m.close(); res(null); };
+  $('[data-ok]',m.el).onclick=()=>{ const n=Number($('#pa',m.el).value); if(!(n>=0)||$('#pa',m.el).value===''){ toast('ระบุยอดที่จ่ายคืน'); return; } if(!fix&&!slip){ toast('แนบสลิปหลักฐานการโอนก่อน'); return; } m.close(); res({amount:Math.round(n*100)/100,slip}); };
+}); }
+async function showSlip(c){
+  let s=(DB.slips||[]).find(x=>x.id===c.slipId);
+  if(!s&&!DEMO){ try{ toast('กำลังโหลดสลิป…'); s=(await api('getSlip',{id:c.slipId})).slip; DB.slips=DB.slips||[]; DB.slips.push(s); }catch(e){ toast(e.message); return; } }
+  if(!s){ toast('ไม่พบไฟล์สลิป'); return; }
+  if(s.type==='application/pdf') return viewPdf(s.data,s.name);
+  const m=modal('สลิปหลักฐานการโอน · '+c.ref,`<img src="${s.data}" alt="สลิปการโอน" style="width:100%;border-radius:10px;border:1px solid var(--line)"><p class="small muted">จ่ายคืน ${money(c.transferredAmount)} บาท · ${thDateTime(c.transferredAt||s.at)} · โดย ${esc(uname(s.by))}</p>`,{foot:`<a class="btn g" href="${s.data}" download="สลิป-${esc(c.ref)}.jpg">${icon('dl')}ดาวน์โหลด</a>`});
+}
 /* บันทึกการเบิกเงินสดย่อยย้อนหลัง (เบิกก่อนเริ่มใช้ระบบ) — นักวิทย์/Admin */
-const BF_ST=[['received','ได้รับเอกสารแล้ว ยังไม่ส่งการเงิน'],['finance','ส่งเบิกแล้ว (รอการเงิน)'],['approved','การเงินอนุมัติแล้ว (รอจ่ายคืน)'],['transferred','จ่ายคืนแล้ว']];
+const BF_ST=[['received','ตรวจเอกสาร (ยังไม่ส่งเบิก)'],['finance','ส่งเบิกแล้ว'],['transferred','จ่ายคืนแล้ว']];
 function backfillDialog(c){
   const gs=(myRole()==='admin'?DB.groups:DB.groups.filter(g=>g.sciId===ME.id)).filter(g=>brOk(g.branch)).sort((a,b)=>String(a.code).localeCompare(String(b.code)));
   if(!gs.length){ toast('ยังไม่มีกลุ่มที่รับผิดชอบ'); return; }
@@ -750,11 +777,11 @@ function backfillDialog(c){
     <div class="grid g2"><div class="f"><label>วันที่เบิก</label><input type="date" id="bd" max="${today}" value="${cur.date}"></div><div class="f"><label>ยอดที่เบิก (บาท)</label><input type="number" id="ba" min="0" step="0.01" value="${cur.amt}"></div></div>
     <div class="f"><label>ผู้เบิก</label><select id="bw"></select></div>
     <div class="f"><label>สถานะการดำเนินงานปัจจุบัน</label><div class="items" style="gap:6px">${BF_ST.map(([k,t])=>`<label class="check"><input type="radio" name="bst" value="${k}" ${k===cur.st?'checked':''}> ${t}</label>`).join('')}</div></div>
-    <div class="f" id="bpw"><label id="bpl">ยอดที่การเงินอนุมัติ/จ่ายคืนจริง (ถ้าต่างจากยอดเบิก)</label><input type="number" id="bp" min="0" step="0.01" value="${cur.paid??''}" placeholder="เว้นว่าง = เท่ากับยอดที่เบิก"></div>
+    <div class="f" id="bpw"><label id="bpl">ยอดที่จ่ายคืนจริง (ถ้าต่างจากยอดที่เบิก)</label><input type="number" id="bp" min="0" step="0.01" value="${cur.paid??''}" placeholder="เว้นว่าง = เท่ากับยอดที่เบิก"></div>
     <div class="grid g2"><div class="f"><label>เลขอ้างอิง/เลขที่เอกสารเดิม (ถ้ามี)</label><input type="text" id="br" value="${esc(cur.ref)}"></div><div class="f"><label>หมายเหตุ (ถ้ามี)</label><input type="text" id="bn" value="${esc(cur.note)}"></div></div>`,
     {foot:`<button class="btn g" data-no>ยกเลิก</button><button class="btn o" data-ok>${edit?'บันทึกการแก้ไข':'บันทึก'}</button>`});
   const fillW=()=>{ const v=$('#bw',m.el).value||cur.who; $('#bw',m.el).innerHTML=people($('#bg',m.el).value).map(([id,t])=>`<option value="${id}" ${id===v?'selected':''}>${esc(t)}</option>`).join(''); };
-  const fillP=()=>{ const s=$('input[name="bst"]:checked',m.el).value; $('#bpw',m.el).style.display=['approved','transferred'].includes(s)?'':'none'; $('#bpl',m.el).textContent=s==='transferred'?'ยอดที่จ่ายคืนจริง (ถ้าต่างจากยอดที่เบิก)':'ยอดที่การเงินอนุมัติ (ถ้าต่างจากยอดที่เบิก)'; };
+  const fillP=()=>{ const s=$('input[name="bst"]:checked',m.el).value; $('#bpw',m.el).style.display=['approved','transferred'].includes(s)?'':'none';  };
   fillW(); fillP(); $('#bg',m.el).onchange=fillW; $$('input[name="bst"]',m.el).forEach(r=>r.onchange=fillP);
   $('[data-no]',m.el).onclick=()=>m.close();
   $('[data-ok]',m.el).onclick=async()=>{
@@ -774,17 +801,16 @@ function claimView(el,c){
   if(!c){ el.innerHTML='<div class="empty">ไม่พบรายการ</div>'; return; }
   const g=group(c.groupId), s=CLAIM_ST[c.status], sci=canEditClaimAsSci(c);
   const owner = c.claimantId===ME.id || (g.members.includes(ME.id)) || g.advisorId===ME.id;
-  const idx=CLAIM_FLOW.indexOf(c.status==='returned'?'submitted':c.status==='fin_returned'?'finance':c.status);
+  const idx=CLAIM_FLOW.indexOf(c.status==='returned'?'submitted':(c.status==='fin_returned'||c.status==='approved')?'finance':c.status);
   const missingRef=c.lines.some(l=>!String(l.uniRef||'').trim());
   const L=sortedLines(c.lines);
   let acts='';
   if(sci){
-    if(c.status==='submitted') acts+=`<button class="btn" data-a="received">ได้รับเอกสารตัวจริงแล้ว</button>`;
+    if(c.status==='submitted') acts+=`<button class="btn" data-a="received">ได้รับเอกสารแล้ว — ตรวจเอกสาร</button>`;
     if(['submitted','received','fin_returned'].includes(c.status)) acts+=`<a class="btn g" href="#/claims/edit/${c.id}">ตรวจ/แก้ไขรายการ + ใส่เลขอ้างอิง</a>`;
-    if(['received','fin_returned'].includes(c.status)) acts+=`<button class="btn o" data-a="finance" ${missingRef?'disabled title="ใส่เลขอ้างอิงให้ครบก่อน"':''}>ส่งการเงิน</button><button class="btn d" data-a="returned">ตีกลับให้ผู้ยื่นแก้</button>`;
-    if(c.status==='finance') acts+=`<button class="btn" data-a="approved">การเงินอนุมัติ</button><button class="btn d" data-a="fin_returned">การเงินตีกลับ</button>`;
-    if(c.status==='approved') acts+=`<button class="btn o" data-a="transferred">บันทึกโอนแล้ว</button><button class="btn g" data-a="approved">แก้ยอดที่การเงินอนุมัติ</button>`;
-    if(c.status==='transferred') acts+=`<button class="btn g" data-a="fixtransfer">แก้ยอดที่โอน</button>`;
+    if(['received','fin_returned'].includes(c.status)) acts+=`<button class="btn o" data-a="finance" ${missingRef?'disabled title="ใส่เลขอ้างอิงให้ครบก่อน"':''}>ส่งเบิก</button><button class="btn d" data-a="returned">ตีกลับให้ผู้ยื่นแก้</button>`;
+    if(['finance','approved'].includes(c.status)) acts+=`<button class="btn o" data-a="transferred">${icon('up')}จ่ายคืนแล้ว (แนบสลิป)</button><button class="btn d" data-a="fin_returned">การเงินตีกลับ</button>`;
+    if(c.status==='transferred') acts+=`<button class="btn g" data-a="fixtransfer">แก้ยอด/เปลี่ยนสลิป</button>`;
   }
   if(owner&&!sci&&['submitted','returned'].includes(c.status)) acts+=`<a class="btn g" href="#/claims/edit/${c.id}">แก้ไขคำขอ</a>`;
   if((owner||sci)&&['submitted','returned'].includes(c.status)) acts+=`<button class="btn d" data-a="cancelled">ยกเลิกคำขอ</button>`;
@@ -792,7 +818,8 @@ function claimView(el,c){
   <div class="head-row"><div><h1>${esc(c.ref)}</h1><p class="sub" style="margin:0">กลุ่ม ${esc(g.code)} · ${esc(g.title)}<br>ยื่นโดย ${esc(uname(c.claimantId))} · ${thDateTime(c.createdAt)}</p></div><span class="chip ${s.c}" style="font-size:16px">${s.t}</span></div>
   ${c.status!=='cancelled'?`<div class="steps">${CLAIM_FLOW.map((k,i)=>`<div class="${i<idx?'done':i===idx?'cur':''}">${CLAIM_ST[k].t}</div>`).join('')}</div>`:''}
   ${c.note?`<div class="note o"><b>หมายเหตุล่าสุด:</b> ${esc(c.note)}</div>`:''}
-  ${c.overNote?`<div class="note" style="border-color:var(--bad);background:var(--badbg)"><b>เกินวงเงิน:</b> ${esc(c.overNote)}</div>`:''}<div class="grid g4" style="margin-bottom:16px"><div class="stat p"><div class="l">ยอดขอเบิก</div><div class="v">${money(claimTotal(c))}</div></div><div class="stat"><div class="l">ยอดที่ให้เบิก (ส่งการเงิน)</div><div class="v">${c.allowedAmount!=null?money(c.allowedAmount):'-'}</div></div><div class="stat"><div class="l">การเงินอนุมัติ</div><div class="v">${c.approvedAmount!=null?money(c.approvedAmount):'-'}</div></div><div class="stat o"><div class="l">โอนแล้ว (หักงบ)</div><div class="v">${c.status==='transferred'?money(c.transferredAmount):'-'}</div></div></div>
+  ${c.overNote?`<div class="note" style="border-color:var(--bad);background:var(--badbg)"><b>เกินวงเงิน:</b> ${esc(c.overNote)}</div>`:''}<div class="grid g3" style="margin-bottom:16px"><div class="stat p"><div class="l">ยอดขอเบิก</div><div class="v">${money(claimTotal(c))}</div></div><div class="stat"><div class="l">ยอดที่ส่งเบิก</div><div class="v">${c.allowedAmount!=null?money(c.allowedAmount):'-'}</div></div><div class="stat o"><div class="l">จ่ายคืนแล้ว</div><div class="v">${c.status==='transferred'?money(c.transferredAmount):'-'}</div></div></div>
+  ${c.status==='transferred'?`<div class="note" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--ok);margin-top:0"><span style="flex:1;min-width:200px"><b>จ่ายคืนแล้ว ${money(c.transferredAmount)} บาท</b>${c.transferredAt?' · '+thDate(c.transferredAt):''}${c.slipId?'':' · <span class="muted">ไม่มีสลิปแนบ</span>'}</span>${c.slipId?`<button class="btn sm" data-slip>${icon('file')}ดูสลิปหลักฐานการโอน</button>`:''}</div>`:''}
   ${acts?`<div class="row" style="margin-bottom:16px">${acts}</div>`:''}
   ${c.backfill?`<div class="note" style="margin-top:0"><b>บันทึกการเบิกย้อนหลัง</b> — เบิกก่อนเริ่มใช้ระบบ บันทึกโดย ${esc(uname(c.backfillBy))} · ไม่มีเอกสารในระบบ${c.backfillNote?'<br>หมายเหตุ: '+esc(c.backfillNote):''}${sci?`<div class="row" style="margin-top:8px"><button class="btn sm g" data-bfe>แก้ไขบันทึกย้อนหลัง</button><button class="btn sm d" data-bfd>ลบ</button></div>`:''}</div>`:''}
   ${c.backfill?'':(()=>{ const canDoc=owner||myRole()==='admin'; const sciN=uname(g.sciId), hasCert=c.lines.some(l=>l.docType==='cert');
@@ -808,6 +835,7 @@ function claimView(el,c){
   <div class="grid g2"><div class="card"><h2>บัญชีรับเงิน</h2><p style="margin:0">${esc(c.bank.bank)}<br>ชื่อบัญชี ${esc(c.bank.name)}<br>เลขที่ ${esc(c.bank.no)}</p></div>
   <div class="card"><h2>ประวัติ</h2><ul class="hist">${c.history.map(h=>`<li><b>${thDateTime(h.at)}</b> · ${esc(uname(h.by))}<br>${esc(h.a)}</li>`).join('')}</ul></div></div>`;
   $$('[data-a]').forEach(b=>b.onclick=()=>claimStep(c,b.dataset.a));
+  const sb=$('[data-slip]'); if(sb) sb.onclick=()=>showSlip(c);
   const bfe=$('[data-bfe]'); if(bfe) bfe.onclick=()=>backfillDialog(c);
   const bfd=$('[data-bfd]'); if(bfd) bfd.onclick=async()=>{ if(!await confirmBox('ลบบันทึกย้อนหลัง',`ลบ ${esc(c.ref)} (${money(claimTotal(c))} บาท) — งบของกลุ่มจะคืนตามยอดนี้`)) return; await Store.del('claims',c.id); toast('ลบแล้ว'); location.hash='#/claims'; };
   $$('[data-pdf]').forEach(b=>b.onclick=()=>runPdf(b,()=>PDFGEN[b.dataset.pdf](c)));
@@ -833,14 +861,15 @@ async function claimStep(c,a){
       if(ok.n) c.overNote+=' · '+ok.n;
       c.status='finance'; c.note=c.overNote; h('ส่งการเงิน · '+c.overNote);
     } }
-  else if(a==='approved'){ const v=await promptBox('ยอดที่การเงินอนุมัติ','จำนวนเงิน (บาท) — แก้ได้ถ้าการเงินอนุมัติไม่ตรงกับยอดขอเบิก',{type:'number',value:(c.approvedAmount??c.allowedAmount??claimTotal(c)).toFixed(2)}); if(v===null) return; const n=Number(v)||0; let why='';
-    if(Math.abs(n-(c.allowedAmount??claimTotal(c)))>0.001){ why=await promptBox('เหตุผลที่ยอดไม่ตรง','เช่น ใบเสร็จบางรายการไม่ผ่าน'); if(why===null) return; }
-    c.approvedAmount=n; c.status='approved'; c.note=why; h('การเงินอนุมัติ '+money(n)+' บาท'+(why?' — '+why:'')); }
-  else if(a==='transferred'||a==='fixtransfer'){ const v=await promptBox(a==='transferred'?'บันทึกโอนแล้ว':'แก้ยอดที่โอน','ยอดที่โอนจริง (บาท) — ระบบจะหักงบกลุ่มตามยอดนี้',{type:'number',value:(a==='transferred'?(c.approvedAmount??c.allowedAmount??claimTotal(c)):c.transferredAmount).toFixed(2)}); if(v===null) return;
-    const n=Number(v)||0; if(a==='fixtransfer'){ h(`แก้ยอดที่โอน ${money(c.transferredAmount)} → ${money(n)} บาท`); c.transferredAmount=n; }
-    else { c.transferredAmount=n; c.status='transferred'; c.transferredAt=nowIso(); c.note=''; h('โอนแล้ว '+money(n)+' บาท (ยอดหักงบกลุ่มปรับตามยอดโอนจริง)'); await sendMail(groupPeople(g),`[MSL-Project] โอนเงิน ${c.ref} แล้ว`,`คำขอเบิก ${c.ref} ของกลุ่ม ${g.code}\nโอนเงินจำนวน ${money(n)} บาท เข้าบัญชี ${c.bank.bank} ${c.bank.name} แล้ว\nงบคงเหลือของกลุ่มจะอัปเดตในระบบ`); } }
+  else if(a==='transferred'||a==='fixtransfer'){ const r=await payDialog(c,a==='fixtransfer'); if(!r) return; const n=r.amount;
+    if(r.slip){ const old=c.slipId; const s={id:uid('sl'),claimId:c.id,groupId:c.groupId,name:r.slip.name,type:r.slip.type,data:r.slip.data,at:nowIso(),by:ME.id};
+      await Store.put('slips',s); c.slipId=s.id; c.slipName=s.name; if(old){ try{ await Store.del('slips',old); }catch(e){} } }
+    if(a==='fixtransfer'){ h(`แก้ยอดที่จ่ายคืน ${money(c.transferredAmount)} → ${money(n)} บาท${r.slip?' · เปลี่ยนสลิปหลักฐาน':''}`); c.transferredAmount=n; }
+    else { c.transferredAmount=n; c.status='transferred'; c.transferredAt=nowIso(); c.note=''; h('จ่ายคืนแล้ว '+money(n)+' บาท · แนบสลิปหลักฐานการโอน');
+      await sendMail(groupPeople(g),`[MSL-Project] ${c.ref} จ่ายคืนแล้ว ${money(n)} บาท — กดดูสลิปหลักฐานการโอน`,`คำขอเบิก ${c.ref} ของกลุ่ม ${g.code}\nจ่ายคืนเงินจำนวน ${money(n)} บาท เข้าบัญชี ${c.bank.bank||''} ${c.bank.name||''} แล้ว\nดูสลิปหลักฐานการโอนได้ในแอป MSL-Project เมนูเงินสดย่อย › ${c.ref} › ดูสลิป`,'#/claims/'+c.id);
+      } }
   else if(a==='cancelled'){ if(!await confirmBox('ยกเลิกคำขอ',`ยกเลิกคำขอ ${esc(c.ref)}?`,'ยกเลิกคำขอ')) return; c.status='cancelled'; h('ยกเลิกคำขอ'); }
-  if(['returned','fin_returned','finance','approved','cancelled'].includes(c.status)) await notify(groupPeople(g),`${c.ref} สถานะ: ${CLAIM_ST[c.status].t}${c.note?' — '+c.note:''}`,'#/claims/'+c.id);
+  if(a!=='transferred'&&a!=='fixtransfer'&&['returned','fin_returned','finance','cancelled'].includes(c.status)) await notify(groupPeople(g),`${c.ref} สถานะ: ${CLAIM_ST[c.status].t}${c.note?' — '+c.note:''}`,'#/claims/'+c.id);
   await Store.put('claims',c); toast('บันทึกแล้ว'); rerender();
 }
 
@@ -1006,7 +1035,7 @@ PAGES.users = el => {
 /* ---------- pages: mail log ---------- */
 PAGES.mail = el => {
   el.innerHTML=`<h1>อีเมลที่ระบบส่ง</h1><p class="sub">${DEMO?'โหมดทดลอง: ระบบไม่ได้ส่งอีเมลจริง แสดงไว้ให้ตรวจว่าจะส่งอะไรถึงใคร':'บันทึกอีเมลล่าสุด 200 ฉบับ'}</p>
-  <div class="note">ระบบส่งอีเมลเฉพาะ: ① ผู้ยื่นกดส่งคำขอ → ถึงนักวิทย์ประจำกลุ่ม ② นักวิทย์ได้รับเอกสาร → ถึงกลุ่ม ③ โอนแล้ว → ถึงกลุ่ม และ ④ เตือนก่อนสิ้นไตรมาส ${DB.settings.reminderDays||7} วันทำการ</div>
+  <div class="note">ระบบส่งอีเมลเฉพาะ: ① ผู้ยื่นกดส่งคำขอ → ถึงนักวิทย์ประจำกลุ่ม ② นักวิทย์ได้รับเอกสาร → ถึงกลุ่ม ③ จ่ายคืนแล้ว (พร้อมสลิป) → ถึงกลุ่ม และ ④ เตือนก่อนสิ้นไตรมาส ${DB.settings.reminderDays||7} วันทำการ</div>
   ${DB.mail.length?`<div class="items">${DB.mail.map(m=>`<div class="item" style="display:block"><div class="row between"><b>${esc(m.subject)}</b><span class="small muted">${thDateTime(m.at)}</span></div><div class="small muted">ถึง: ${esc(m.toNames.join(', '))}</div><pre style="white-space:pre-wrap;font-family:inherit;margin:6px 0 0">${esc(m.body)}</pre></div>`).join('')}</div>`:'<div class="empty">ยังไม่มีอีเมล — ลองยื่นเบิกเงินสดย่อยแล้วกลับมาดู</div>'}`;
 };
 

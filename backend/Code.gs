@@ -10,6 +10,8 @@ const ADMIN_EMAIL = 'admin@example.com'; // อีเมลเข้าระบ
 const FCM_PROJECT_ID = 'msl-project-65ec8';                               // Firebase project id สำหรับแจ้งเตือนบนมือถือ
 const TABLES = ['users','groups','items','loans','claims','requests','trainings','notifs','returns','mail','profileReqs','docs'];
 const PRIVATE = ['sessions','seq','settings','pushTokens'];
+const BLOBS = ['slips']; // ไฟล์แนบ (สลิปโอนเงิน) — ไม่ส่งไปกับ load ดึงทีละไฟล์ผ่าน getSlip
+function blobSheet_(n){ let sh=sheet_(n); if(!sh){ sh=SpreadsheetApp.getActive().insertSheet(n); sh.appendRow(['id','updated','json']); sh.setFrozenRows(1); } return sh; }
 const SESSION_DAYS = 365;      // อยู่ในระบบจนกว่าจะกดออกจากระบบ (ต่ออายุทุกครั้งที่ใช้งาน)
 const CHUNK = 45000;           // Google Sheet เก็บได้ไม่เกิน 50,000 ตัวอักษรต่อช่อง → แบ่งเก็บหลายช่อง
 
@@ -137,14 +139,18 @@ function handle_(p){
     case 'load': { const db={settings:getSettings_(),seq:{},meta:{}}; TABLES.forEach(t=>db[t]=readTable_(t)); db.users=db.users.map(publicUser_).map(u=>{ if(u.id!==me.id) u.photo=''; return u; });
       db.notifs=db.notifs.filter(n=>n.uid===me.id); if(!isStaff){ db.mail=[]; } else db.mail=db.mail.slice(-200);
       return {db}; }
-    case 'put': { const t=p.table, row=p.row; if(TABLES.indexOf(t)<0) throw new Error('bad table');
+    case 'put': { const t=p.table, row=p.row; if(TABLES.indexOf(t)<0&&BLOBS.indexOf(t)<0) throw new Error('bad table');
+      if(BLOBS.indexOf(t)>=0){ if(!me.has('admin')&&!me.has('sci')) throw new Error('ไม่มีสิทธิ์'); blobSheet_(t); writeRow_(t,row); return {}; }
       checkWrite_(me,t,row);
       if(t==='users'){ const ex=readTable_('users').find(u=>u.id===row.id); row.pwHash = ex&&ex.pwHash ? ex.pwHash : hash_('0000'); if(!ex) row.mustChange=true;
         if(ex&&!me.has('admin')){ ['role','roles','mustChange','email','name','phone','studentId','branch','branches','subunits','unit'].forEach(k=>{ if(k in ex) row[k]=ex[k]; else delete row[k]; }); } if(me.id!==row.id) row.photo = ex ? (ex.photo||'') : (row.photo||''); delete row.pw; }
       writeRow_(t,row);
       if(t==='notifs'&&row.uid&&!row.read&&!row.pushed){ sendPush_(row.uid,'MSL-Project',row.text,row.link); }
       return {}; }
-    case 'del': { if(!me.has('admin')&&!me.has('sci')) throw new Error('ไม่มีสิทธิ์'); if(TABLES.indexOf(p.table)<0) throw new Error('bad table'); deleteRow_(p.table,p.id); if(p.table==='users') dropUserSessions_(p.id); return {}; }
+    case 'getSlip': { blobSheet_('slips'); const x=readTable_('slips').find(r=>r.id===p.id); if(!x) throw new Error('ไม่พบไฟล์หลักฐาน');
+      const g=readTable_('groups').find(r=>r.id===x.groupId)||{}; const ok=isStaff||(g.members||[]).indexOf(me.id)>=0||g.advisorId===me.id;
+      if(!ok) throw new Error('ไม่มีสิทธิ์ดูไฟล์นี้'); return {slip:x}; }
+    case 'del': { if(!me.has('admin')&&!me.has('sci')) throw new Error('ไม่มีสิทธิ์'); if(TABLES.indexOf(p.table)<0&&BLOBS.indexOf(p.table)<0) throw new Error('bad table'); deleteRow_(p.table,p.id); if(p.table==='users') dropUserSessions_(p.id); return {}; }
     case 'settings': { if(!me.has('admin')) throw new Error('ไม่มีสิทธิ์'); saveSettings_(p.settings); return {}; }
     case 'seq': { const sh=sheet_('seq'); const last=sh.getLastRow(); const rows=last<2?[]:sh.getRange(2,1,last-1,2).getValues(); const i=rows.findIndex(r=>r[0]===p.key);
       const n=(i>=0?Number(rows[i][1]):0)+1; if(i>=0) sh.getRange(i+2,2).setValue(n); else sh.appendRow([p.key,n]); return {n}; }
