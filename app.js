@@ -911,11 +911,25 @@ PAGES.docs = el => {
   ${(()=>{ const F=[]; const add=(url,name)=>{ F.push({url,name}); return F.length-1; }; PAGES.docs._files=F;
     const btns=(url,name)=>{ const i=add(url,name); return `<div class="row">${isPdf(url,name)||!/\.(xlsx?|docx?|csv|zip)$/i.test(name||'')?`<button class="btn sm" data-fo="${i}">${icon('file')}เปิดดู</button>`:''}<button class="btn g sm" data-fd="${i}">${icon('dl')}ดาวน์โหลด</button></div>`; };
     const row=(t,m,url,name,extra='')=>`<div class="item"><div><div class="t">${esc(t)}</div><div class="m">${esc(m)}</div></div><div class="row">${url?btns(url,name):'<span class="chip warn">ยังไม่มีไฟล์</span>'}${extra}</div></div>`;
-    return `<div class="items">${p7.map(([k,t])=>row(t,'ใช้แนบการเบิกเงินสดย่อย (ในหน้าคำขอเบิก ระบบเติมยอดเงินให้อัตโนมัติ)',S.forms[k]||'',t+'.pdf')).join('')}
+    const L=(u)=>'forms/lab/'+u;
+    const rules=[['ระเบียบการใช้บริการห้องปฏิบัติการ','ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี',L('rules-lab-service.pdf'),'ระเบียบการใช้บริการห้องปฏิบัติการ.pdf'],
+      ['ข้อควรปฏิบัติทั่วไปในการใช้ห้องปฏิบัติการ (นักศึกษา)','อ่านก่อนเริ่มทำโครงงานในห้องปฏิบัติการ',L('rules-student-practice.pdf'),'ข้อควรปฏิบัติทั่วไปในการใช้ห้องปฏิบัติการ (นักศึกษา).pdf'],
+      ['ข้อปฏิบัติการแต่งกายในห้องปฏิบัติการ','Safety Card · รวบผม · รองเท้าหุ้มส้น · เสื้อคลุม · ถุงมือ · แว่นตาป้องกันสารเคมี',L('rules-dress-code.pdf'),'ข้อปฏิบัติการแต่งกายในห้องปฏิบัติการ.pdf']];
+    const waste=[['1. Flow chart การจัดการของเสียจากห้องปฏิบัติการ','ภาพรวมขั้นตอน (3 หน้า)',L('waste-1-flowchart.pdf'),'1 Flow chart การจัดการของเสียจากห้องปฏิบัติการ.pdf'],
+      ['2. ขั้นตอนการจัดการของเสียจากห้องปฏิบัติการ','ขั้นตอนการปฏิบัติงาน',L('waste-2-steps.pdf'),'2 ขั้นตอนการจัดการของเสียจากห้องปฏิบัติการ.pdf'],
+      ['3. รายละเอียดประเภทของเสีย','ตารางประเภทของเสีย ใช้เลือกถังและฉลากให้ถูกประเภท (10 หน้า)',L('waste-types.pdf'),'3 รายละเอียดประเภทของเสีย.pdf'],
+      ['4. แบบฟอร์ม HZW01–05 (Course Coordinator)','แบบฟอร์มบันทึกของเสีย (Excel)',L('waste-form-HZW01-05.xls'),'4 Form HZW01-05 Course Coordinator.xls'],
+      ['5. ฉลากติดถังของเสีย — ของแข็ง 7 ประเภท','พิมพ์ฉลากติดถัง (Excel)',L('waste-label-solid.xls'),'5 ฉลากติดถัง Waste ของแข็ง 7 ประเภท.xls'],
+      ['6. ฉลากติดถังของเสีย — ของเหลว 23 ประเภท','พิมพ์ฉลากติดถัง (Excel)',L('waste-label-liquid.xls'),'6 ฉลากติดถัง Waste ของเหลว 23 ประเภท.xls'],
+      ['Laboratory waste management (English, rev. 2022)','ฉบับภาษาอังกฤษ',L('waste-en-2022.pdf'),'Waste management English 2022.pdf']];
+    const sec=(t,sub,body)=>`<h2 style="margin-top:22px">${t}</h2>${sub?`<p class="small muted" style="margin-top:-6px">${sub}</p>`:''}<div class="items">${body}</div>`;
+    return sec('แบบฟอร์มการเบิกและการทำโครงงาน','',`${p7.map(([k,t])=>row(t,'ใช้แนบการเบิกเงินสดย่อย (ในหน้าคำขอเบิก ระบบเติมยอดเงินให้อัตโนมัติ)',S.forms[k]||'',t+'.pdf')).join('')}
     ${row('ใบรับรองแทนใบเสร็จรับเงิน (แบบฟอร์มการเงิน) — ฉบับเปล่า','ในหน้าคำขอเบิก ระบบเติมรายการ ยอดเงิน และชื่อผู้ยื่นให้อัตโนมัติ · ผู้ยื่นเบิกต้องลงนาม',S.forms.cert||'forms/cert-receipt.pdf','ใบรับรองแทนใบเสร็จรับเงิน.pdf')}
     ${row('ตัวอย่างใบเสร็จรับเงินที่สมบูรณ์','ต้องมีเลขประจำตัวผู้เสียภาษีของผู้ขาย และจำนวนเงินทั้งตัวเลขและตัวหนังสือ · ถ้าโอนเงิน แนบสลิปพิมพ์ A4','forms/sample-receipt.pdf','ตัวอย่างใบเสร็จรับเงินที่สมบูรณ์.pdf')}
-    ${row('เทมเพลตรายการคลัง (Excel)','สำหรับนักวิทยาศาสตร์ อัปโหลดรายการเข้าคลังของฉัน','forms/template-store.xlsx','MSL-เทมเพลต-รายการคลัง.xlsx')}
-    ${DB.docs.map(d=>row(d.name,d.note||'',d.url,d.fileName||d.name,myRole()==='admin'?` <button class="btn sm g" data-ed="${d.id}">แก้ไข</button> <button class="btn sm d" data-del="${d.id}">ลบ</button>`:'')).join('')}</div>`; })()}`;
+    ${row('เทมเพลตรายการคลัง (Excel)','สำหรับนักวิทยาศาสตร์ อัปโหลดรายการเข้าคลังของฉัน','forms/template-store.xlsx','MSL-เทมเพลต-รายการคลัง.xlsx')}`)
+    + sec('ระเบียบและข้อปฏิบัติในห้องปฏิบัติการ','นักศึกษาทุกคนต้องอ่านก่อนเข้าใช้ห้องปฏิบัติการ', rules.map(r=>row(...r)).join(''))
+    + sec('การจัดการของเสียจากห้องปฏิบัติการ','แยกประเภทของเสีย ติดฉลากถัง และบันทึกแบบฟอร์มให้ถูกต้องก่อนส่งกำจัด', waste.map(r=>row(...r)).join(''))
+    + (DB.docs.length?sec('เอกสารอื่น ๆ','',DB.docs.map(d=>row(d.name,d.note||'',d.url,d.fileName||d.name,myRole()==='admin'?` <button class="btn sm g" data-ed="${d.id}">แก้ไข</button> <button class="btn sm d" data-del="${d.id}">ลบ</button>`:'')).join('')):''); })()}`;
   $('[data-man]').onclick=()=>viewPdf('forms/manual-msl-project.pdf','คู่มือการใช้งาน MSL-Project.pdf');
   $$('[data-fo]').forEach(b=>b.onclick=()=>{ const f=PAGES.docs._files[b.dataset.fo]; fileAction(f.url,f.name,'open'); });
   $$('[data-fd]').forEach(b=>b.onclick=()=>{ const f=PAGES.docs._files[b.dataset.fd]; fileAction(f.url,f.name,'download'); });
