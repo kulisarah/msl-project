@@ -942,6 +942,31 @@ PAGES.settings = el => {
 };
 
 /* ---------- pages: profile / about ---------- */
+/* ครอปรูปโปรไฟล์: ลากเพื่อเลื่อน เลื่อนแถบเพื่อซูม ได้รูปสี่เหลี่ยมจัตุรัส 320px พอดีช่องวงกลม */
+function cropPhoto(src){ return new Promise(resolve=>{
+  const img=new Image(); img.onerror=()=>{ toast('อ่านไฟล์รูปไม่ได้'); resolve(null); };
+  img.onload=()=>{
+    const S=280; const base=Math.max(S/img.naturalWidth,S/img.naturalHeight); let z=1, x=0, y=0;
+    const m=modal('ครอปรูปโปรไฟล์',`<p class="small muted" style="margin-top:0">ลากรูปเพื่อจัดตำแหน่ง และเลื่อนแถบเพื่อซูม ส่วนในวงกลมคือรูปที่จะแสดง</p>
+      <div class="crop-stage" style="width:${S}px;height:${S}px"><img src="${src}" alt="" draggable="false"><div class="crop-mask"></div></div>
+      <div class="row" style="justify-content:center;margin-top:12px;gap:10px"><span aria-hidden="true">−</span><input type="range" id="cz" min="1" max="4" step="0.01" value="1" aria-label="ซูม" style="width:200px"><span aria-hidden="true">+</span></div>`,
+      {foot:`<button class="btn g" data-no>ยกเลิก</button><button class="btn" data-ok>ใช้รูปนี้</button>`});
+    const st=$('.crop-stage',m.el), im=$('img',st);
+    const clamp=()=>{ const w=img.naturalWidth*base*z, h=img.naturalHeight*base*z; x=Math.min(0,Math.max(S-w,x)); y=Math.min(0,Math.max(S-h,y)); };
+    const draw=()=>{ clamp(); im.style.width=(img.naturalWidth*base*z)+'px'; im.style.height=(img.naturalHeight*base*z)+'px'; im.style.transform=`translate(${x}px,${y}px)`; };
+    x=(S-img.naturalWidth*base)/2; y=(S-img.naturalHeight*base)/2; draw();
+    let drag=null; st.onpointerdown=e=>{ drag={px:e.clientX,py:e.clientY,x,y}; st.setPointerCapture(e.pointerId); };
+    st.onpointermove=e=>{ if(!drag) return; x=drag.x+e.clientX-drag.px; y=drag.y+e.clientY-drag.py; draw(); };
+    st.onpointerup=st.onpointercancel=()=>{ drag=null; };
+    const zoomTo=nz=>{ nz=Math.max(1,Math.min(4,nz)); const cx=S/2, cy=S/2; x=cx-(cx-x)*nz/z; y=cy-(cy-y)*nz/z; z=nz; $('#cz',m.el).value=z; draw(); };
+    $('#cz',m.el).oninput=e=>zoomTo(Number(e.target.value));
+    st.onwheel=e=>{ e.preventDefault(); zoomTo(z*(e.deltaY<0?1.08:1/1.08)); };
+    $('[data-no]',m.el).onclick=()=>{ m.close(); resolve(null); };
+    $('[data-close]',m.el).onclick=()=>{ m.close(); resolve(null); };
+    $('[data-ok]',m.el).onclick=()=>{ const O=320, k=O/S, c=document.createElement('canvas'); c.width=c.height=O; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,O,O);
+      g.drawImage(img, x*k, y*k, img.naturalWidth*base*z*k, img.naturalHeight*base*z*k); m.close(); resolve(c.toDataURL('image/jpeg',.86)); };
+  };
+  img.src=src; }); }
 function pushCard(){ if(DEMO) return '';
   const st=PUSH.state(); const T={on:'<span class="chip ok">เปิดอยู่บนเครื่องนี้</span>',off:'<span class="chip">ยังไม่เปิดบนเครื่องนี้</span>',denied:'<span class="chip bad">เครื่องนี้บล็อกการแจ้งเตือน</span>',ios:'<span class="chip warn">ต้องเพิ่มไปยังหน้าจอโฮมก่อน</span>',unsupported:'<span class="chip">เครื่องนี้ไม่รองรับ</span>'};
   const help={off:'เปิดแล้วจะมีแจ้งเตือนเด้งบนมือถือ/แท็บเล็ต/คอมพิวเตอร์เครื่องนี้ เมื่อมีเรื่องในบัญชีของคุณ แม้ไม่ได้เปิดแอปอยู่',on:'ถ้าออกจากระบบ เครื่องนี้จะหยุดรับแจ้งเตือนของบัญชีนี้',denied:'ไปที่การตั้งค่าของเบราว์เซอร์/เครื่อง → การแจ้งเตือน → อนุญาตให้เว็บไซต์นี้ แล้วกลับมากดเปิดอีกครั้ง',ios:'บน iPhone/iPad: เปิดเว็บนี้ใน Safari → กดปุ่มแชร์ → "เพิ่มไปยังหน้าจอโฮม" แล้วเปิดแอปจากไอคอนบนหน้าจอโฮม จึงจะเปิดการแจ้งเตือนได้ (iOS 16.4 ขึ้นไป)',unsupported:'ลองใช้ Chrome บน Android/คอมพิวเตอร์ หรือ Safari บน iPhone/iPad (เพิ่มไปยังหน้าจอโฮม)'};
@@ -973,7 +998,8 @@ PAGES.profile = el => {
   const eb=$('#edit'); if(eb) eb.onclick=()=>{ PAGES.profile._edit=true; rerender(); }; bindPush(el);
   if(edit){
     const showPh=()=>{ $('#phv').innerHTML=avatar(Object.assign({},ME,{photo}),'lg'); };
-    $('#ph').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; if(!/^image\//.test(f.type)){ toast('เลือกไฟล์รูปภาพ'); return; } const url=await readFile(e.target,false); const img=new Image(); img.onload=()=>{ const c=document.createElement('canvas'); const s=320; c.width=c.height=s; const k=Math.max(s/img.width,s/img.height); c.getContext('2d').drawImage(img,(s-img.width*k)/2,(s-img.height*k)/2,img.width*k,img.height*k); photo=c.toDataURL('image/jpeg',.84); showPh(); toast('เลือกรูปแล้ว กดบันทึกเพื่อใช้รูปนี้'); }; img.onerror=()=>toast('อ่านไฟล์รูปไม่ได้'); img.src=url; };
+    $('#ph').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; if(!/^image\//.test(f.type)){ toast('เลือกไฟล์รูปภาพ'); return; }
+      const url=URL.createObjectURL(f); const out=await cropPhoto(url); URL.revokeObjectURL(url); if(out){ photo=out; showPh(); toast('ครอปรูปแล้ว กดบันทึกเพื่อใช้รูปนี้'); } };
     const px=$('#phx'); if(px) px.onclick=()=>{ photo=''; showPh(); };
     $('#cc').onclick=()=>{ PAGES.profile._edit=false; rerender(); };
     $('#sv').onclick=async()=>{

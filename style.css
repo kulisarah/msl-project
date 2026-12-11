@@ -204,3 +204,8 @@ tr.editing td{background:#fff3e0}
 .pdfv-body{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px;-webkit-overflow-scrolling:touch}
 .pdfv-body canvas{background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.35);max-width:none}
 .pdfv-msg{color:#fff;margin-top:40px}
+
+.crop-stage{position:relative;overflow:hidden;margin:0 auto;border-radius:16px;background:#2d1f4a;touch-action:none;cursor:grab;user-select:none}
+.crop-stage:active{cursor:grabbing}
+.crop-stage img{position:absolute;left:0;top:0;max-width:none;pointer-events:none;transform-origin:0 0}
+.crop-mask{position:absolute;inset:0;pointer-events:none;border-radius:50%;box-shadow:0 0 0 999px rgba(20,12,40,.55);outline:2px solid #fff;outline-offset:-2px}
