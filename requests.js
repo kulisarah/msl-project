@@ -52,12 +52,13 @@ PAGES.loans = (el, args) => {
   // item-level list (filters kept from earlier version)
   // รายการที่ยืมสำเร็จ (ของยืม) ย้ายไปจัดการที่หน้า "คืนของ"
   const movedToReturn = l => isBorrowLine(l) && ['issued','returned','damaged','lost'].includes(l.status);
-  const allL = DB.loans.filter(l=>Q.some(q=>q.id===l.reqId));
+  const allL = DB.loans.filter(l=>Q.some(q=>q.id===l.reqId)||(l.backfill&&brOkG(l.groupId)&&(gids.includes(l.groupId)||r==='admin')));
   let L = allL.filter(l=>!movedToReturn(l));
   const nBorrowed = allL.filter(l=>l.status==='issued'&&isBorrowLine(l)&&outstandingQty(l)>0&&gids.includes(l.groupId)).length;
   const outstanding = l=>['requested'].includes(l.status);
   const fl = L.filter(l=>(loanFilter.st==='all'||(loanFilter.st==='out'?outstanding(l):!outstanding(l)))&&(loanFilter.type==='all'||loanItem(l).type===loanFilter.type)).sort((a,b)=>b.at.localeCompare(a.at));
-  el.innerHTML=`<div class="head-row"><div><h1>ยืม-เบิก</h1><p class="sub">แบบฟอร์ม CSE-LAB-FM-13 · กรอกในระบบแล้วส่งให้นักวิทยาศาสตร์</p></div></div>
+  const canBack=r==='admin'||(r==='sci'&&DB.groups.some(g=>g.sciId===ME.id));
+  el.innerHTML=`<div class="head-row"><div><h1>ยืม-เบิก</h1><p class="sub">แบบฟอร์ม CSE-LAB-FM-13 · กรอกในระบบแล้วส่งให้นักวิทยาศาสตร์</p></div>${canBack?`<button class="btn g" id="lbackfill">${icon('plus')}บันทึกการเบิก/ยืมย้อนหลัง</button>`:''}</div>
   ${canNew?`<div class="grid g4" style="margin-bottom:16px">${Object.entries(FORMS).map(([k,f])=>`<a class="stat ${k==='chemical'?'o':k==='consumable'?'p':''}" href="#/loans/new/${k}" style="text-decoration:none;color:inherit"><div class="l">${icon('plus')} ${['student','advisor'].includes(r)?'สร้างใบใหม่':'บันทึกใบเบิกกระดาษ'}</div><div style="font-weight:700;color:var(--p900);font-size:17px">${esc(f.short)}</div></a>`).join('')}</div>`:''}
   ${nBorrowed?`<a class="card ret-banner" href="#/returns"><div>${icon('up')}</div><div><b>ยืมสำเร็จ ${nBorrowed} รายการ</b> — ย้ายไปอยู่ที่ "คืนของ" แล้ว<div class="small muted">กดเพื่อไปลงตะกร้าคืน</div></div><span class="btn sm o">ไปที่คืนของ →</span></a>`:''}
   ${extReq.length?`<div class="card" style="border-color:var(--o300)"><h2>นักวิทย์ท่านอื่นขอเบิก/ยืมจากคลังของฉัน (${extReq.length})</h2><div class="items">${extReq.map(card).join('')}</div></div>`:''}
@@ -73,7 +74,62 @@ PAGES.loans = (el, args) => {
   $$('#fst button').forEach(b=>b.onclick=()=>{loanFilter.st=b.dataset.v;rerender();});
   $$('#fty button').forEach(b=>b.onclick=()=>{loanFilter.type=b.dataset.v;rerender();});
   $$('[data-loan]').forEach(b=>b.onclick=()=>loanAction(b.dataset.loan,b.dataset.a));
+  const lb=$('#lbackfill'); if(lb) lb.onclick=()=>loanBackfillDialog();
 };
+
+/* บันทึกการเบิก/ยืม วัสดุ อุปกรณ์ สารเคมี ย้อนหลัง (ก่อนเริ่มใช้ระบบ) — นักวิทย์/Admin */
+const LBF_ST = { use:[['dispensed','เบิกแล้ว (ใช้หมด/ไม่ต้องคืน)']], borrow:[['issued','ยังยืมอยู่ (ไปจัดการคืนที่เมนูคืนของ)'],['returned','คืนแล้ว'],['damaged','ชำรุด (คิดเงินตามราคา)'],['lost','สูญหาย (คิดเงินตามราคา)']] };
+function loanBackfillDialog(){
+  const gs=(myRole()==='admin'?DB.groups:DB.groups.filter(g=>g.sciId===ME.id)).filter(g=>brOk(g.branch)).sort((a,b)=>String(a.code).localeCompare(String(b.code)));
+  if(!gs.length){ toast('ยังไม่มีกลุ่มที่รับผิดชอบ'); return; }
+  const items=DB.items.filter(i=>myRole()==='admin'||i.owner===ME.id).sort((a,b)=>a.type.localeCompare(b.type)||a.name.localeCompare(b.name));
+  const today=new Date().toISOString().slice(0,10);
+  const rows=[]; const blank=()=>({itemId:items[0]?items[0].id:'',custom:{name:'',size:'',unit:'',type:'วัสดุสิ้นเปลือง',price:0},qty:1,price:items[0]?Number(items[0].price)||0:0,st:'',cost:null});
+  rows.push(blank());
+  const people=gid=>{ const g=group(gid); return [...g.members.map(id=>[id,uname(id)+' (นักศึกษา)']),...(g.advisorId?[[g.advisorId,'อ.'+uname(g.advisorId)+' (อาจารย์ที่ปรึกษา)']]:[])]; };
+  const typeOf=r=>r.itemId?(DB.items.find(i=>i.id===r.itemId)||{}).type:r.custom.type;
+  const kindOf=r=>['วัสดุถาวร','ครุภัณฑ์'].includes(typeOf(r))?'borrow':'use';
+  const charge=r=>{ const st=r.st||LBF_ST[kindOf(r)][0][0]; return ['dispensed','damaged','lost'].includes(st)?(r.cost!=null?r.cost:Math.round(r.qty*r.price*100)/100):0; };
+  const m=modal('บันทึกการเบิก/ยืมย้อนหลัง',`<p class="small muted" style="margin-top:0">สำหรับวัสดุ อุปกรณ์ และสารเคมีที่จ่ายไปแล้วก่อนเริ่มใช้ระบบ · รายการที่เบิกแล้ว/ชำรุด/สูญหาย หักงบกลุ่มตามยอดเงิน · ของที่ยังยืมอยู่จะไปอยู่ที่เมนูคืนของ · <b>ไม่ตัดจำนวนในคลัง</b> (ถือว่าคลังปัจจุบันเป็นยอดจริงแล้ว)</p>
+    <div class="grid g3"><div class="f"><label>กลุ่มที่รับผิดชอบ</label><select id="lg">${gs.map(g=>`<option value="${g.id}">${esc(g.code)}</option>`).join('')}</select></div>
+    <div class="f"><label>วันที่เบิก/ยืม</label><input type="date" id="ld" max="${today}"></div><div class="f"><label>ผู้เบิก/ผู้ยืม</label><select id="lw"></select></div></div>
+    <div id="lrows"></div><button class="btn sm g" id="ladd" style="margin-top:6px">${icon('plus')}เพิ่มรายการ</button>
+    <div class="f" style="margin-top:10px"><label>หมายเหตุ (ถ้ามี)</label><input type="text" id="ln" placeholder="เช่น เลขที่ใบเบิกกระดาษเดิม"></div>
+    <div class="note" id="lsum" style="margin-bottom:0"></div>`,{wide:true,foot:`<button class="btn g" data-no>ยกเลิก</button><button class="btn o" data-ok>บันทึก</button>`});
+  const fillW=()=>{ $('#lw',m.el).innerHTML=people($('#lg',m.el).value).map(([id,t])=>`<option value="${id}">${esc(t)}</option>`).join(''); };
+  const draw=()=>{
+    $('#lrows',m.el).innerHTML=`<div class="tw"><table><thead><tr><th>#</th><th>รายการ (จากคลัง หรือพิมพ์เอง)</th><th class="num">จำนวน</th><th class="num">ราคา/หน่วย</th><th>สถานะปัจจุบัน</th><th class="num">หักงบ</th><th></th></tr></thead><tbody>${rows.map((r,i)=>{ const k=kindOf(r);
+      return `<tr><td>${i+1}</td><td><select data-it="${i}" style="min-width:220px">${items.map(it=>`<option value="${it.id}" ${it.id===r.itemId?'selected':''}>[${esc(it.type)}] ${esc(it.name)} ${esc(it.size||'')}</option>`).join('')}<option value="" ${!r.itemId?'selected':''}>— พิมพ์เอง (ไม่มีในคลัง) —</option></select>
+        ${!r.itemId?`<div class="row" style="gap:4px;margin-top:4px"><input type="text" data-cn="${i}" placeholder="ชื่อรายการ" value="${esc(r.custom.name)}" style="flex:2;min-width:120px"><input type="text" data-cu="${i}" placeholder="หน่วย" value="${esc(r.custom.unit)}" style="width:70px"><select data-ct="${i}">${ITEM_TYPES.map(t=>`<option ${t===r.custom.type?'selected':''}>${t}</option>`).join('')}</select></div>`:''}</td>
+        <td class="num"><input type="number" min="0" step="any" data-q="${i}" value="${r.qty}" style="width:70px"></td><td class="num"><input type="number" min="0" step="0.01" data-p="${i}" value="${r.price}" style="width:90px"></td>
+        <td><select data-s="${i}">${LBF_ST[k].map(([v,t])=>`<option value="${v}" ${v===r.st?'selected':''}>${t}</option>`).join('')}</select></td><td class="num">${money(charge(r))}</td><td>${rows.length>1?`<button class="btn sm d" data-rm="${i}">ลบ</button>`:''}</td></tr>`; }).join('')}</tbody></table></div>`;
+    $('#lsum',m.el).innerHTML=`${rows.length} รายการ · หักงบกลุ่มรวม <b>${money(sum(rows,charge))}</b> บาท`;
+    $$('[data-it]',m.el).forEach(s=>s.onchange=()=>{ const r=rows[s.dataset.it]; r.itemId=s.value; const it=DB.items.find(x=>x.id===s.value); if(it) r.price=Number(it.price)||0; r.st=''; r.cost=null; draw(); });
+    $$('[data-cn]',m.el).forEach(s=>s.oninput=()=>{ rows[s.dataset.cn].custom.name=s.value; });
+    $$('[data-cu]',m.el).forEach(s=>s.oninput=()=>{ rows[s.dataset.cu].custom.unit=s.value; });
+    $$('[data-ct]',m.el).forEach(s=>s.onchange=()=>{ rows[s.dataset.ct].custom.type=s.value; rows[s.dataset.ct].st=''; draw(); });
+    $$('[data-q]',m.el).forEach(s=>s.onchange=()=>{ rows[s.dataset.q].qty=Math.max(0,Number(s.value)||0); draw(); });
+    $$('[data-p]',m.el).forEach(s=>s.onchange=()=>{ rows[s.dataset.p].price=Math.max(0,Number(s.value)||0); draw(); });
+    $$('[data-s]',m.el).forEach(s=>s.onchange=()=>{ rows[s.dataset.s].st=s.value; draw(); });
+    $$('[data-rm]',m.el).forEach(b=>b.onclick=()=>{ rows.splice(Number(b.dataset.rm),1); draw(); });
+  };
+  fillW(); draw(); $('#lg',m.el).onchange=fillW;
+  $('#ladd',m.el).onclick=()=>{ rows.push(blank()); draw(); };
+  $('[data-no]',m.el).onclick=()=>m.close();
+  $('[data-ok]',m.el).onclick=async()=>{
+    const gid=$('#lg',m.el).value, d=$('#ld',m.el).value, who=$('#lw',m.el).value, note=$('#ln',m.el).value.trim();
+    if(!d){ toast('ระบุวันที่เบิก/ยืม'); return; } if(d>today){ toast('วันที่ต้องไม่เกินวันนี้'); return; } if(!who){ toast('เลือกผู้เบิก/ผู้ยืม'); return; }
+    if(rows.some(r=>!(r.qty>0))){ toast('จำนวนต้องมากกว่า 0 ทุกรายการ'); return; } if(rows.some(r=>!r.itemId&&!r.custom.name.trim())){ toast('รายการที่พิมพ์เอง ต้องใส่ชื่อรายการ'); return; }
+    const at=new Date(d+'T12:00:00').toISOString();
+    for(const r of rows){ const it=r.itemId?DB.items.find(x=>x.id===r.itemId):null; const st=r.st||LBF_ST[kindOf(r)][0][0];
+      const l={id:uid('ln'),reqId:null,groupId:gid,owner:it?it.owner:ME.id,qty:r.qty,unit:it?it.unit:r.custom.unit,price:r.price,status:st,cost:charge(r),requestedBy:who,at,issuedAt:at,backfill:true,backfillBy:ME.id,backfillNote:note,
+        log:[{at:nowIso(),by:ME.id,a:`บันทึกย้อนหลัง: ${thDate(at)} · ${LOAN_ST[st].t}${note?' · '+note:''}`}]};
+      if(it) l.itemId=it.id; else l.custom={name:r.custom.name.trim(),size:'',unit:r.custom.unit,type:r.custom.type,price:r.price};
+      if(st==='returned'){ l.retOk=r.qty; } if(st==='damaged'){ l.retDmg=r.qty; } if(st==='lost'){ l.retLost=r.qty; }
+      await Store.put('loans',l); }
+    m.close(); toast(`บันทึกย้อนหลัง ${rows.length} รายการแล้ว`); rerender();
+  };
+}
 
 /* shared header block (form style) */
 function reqHeaderHtml(q,g){

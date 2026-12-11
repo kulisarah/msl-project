@@ -546,7 +546,7 @@ function loanTable(L, approveMode){
     else if(l.status==='issued') acts=`<a class="btn sm g" href="#/returns">คืนของ (ค้าง ${outstandingQty(l)})</a>`;
     else if(l.status==='dispensed'&&it.type==='วัสดุสิ้นเปลือง'&&isCheck) acts=`<button class="btn sm g" data-loan="${l.id}" data-a="failed">แจ้งเสีย</button>`;
     else if(['damaged','lost'].includes(l.status)&&isCheck) acts=`<button class="btn sm g" data-loan="${l.id}" data-a="buyback">ซื้อคืนแล้ว</button>`;
-    const rqx=(DB.requests||[]).find(q=>q.id===l.reqId); return `<tr><td>${thDate(l.at)}${rqx?`<div class="small"><a href="#/loans/r/${rqx.id}">${esc(rqx.ref)}</a></div>`:''}</td><td>${esc(g.code||'-')}</td><td>${esc(it.name)} <span class="muted small">${esc(it.size||'')}</span>${it.custom?' <span class="chip warn">พิมพ์เอง</span>':''}${l.custom&&l.custom.note?`<div class="small muted">หมายเหตุ: ${esc(l.custom.note)}</div>`:''}${l.note?`<div class="small muted">${esc(l.note)}</div>`:''}</td><td>${esc(it.type)}</td><td class="num">${l.qty} ${esc(it.unit)}</td><td>${esc(uname(l.owner))}</td><td><span class="chip ${s.c||''}">${s.t}</span></td><td class="num">${l.cost?money(l.cost):'-'}</td><td class="act">${acts}</td></tr>`; }).join('')}</tbody></table></div>`;
+    const rqx=(DB.requests||[]).find(q=>q.id===l.reqId); return `<tr><td>${thDate(l.at)}${rqx?`<div class="small"><a href="#/loans/r/${rqx.id}">${esc(rqx.ref)}</a></div>`:''}</td><td>${esc(g.code||'-')}</td><td>${esc(it.name)} <span class="muted small">${esc(it.size||'')}</span>${l.backfill?' <span class="chip">ย้อนหลัง</span>':''}${it.custom?' <span class="chip warn">พิมพ์เอง</span>':''}${l.custom&&l.custom.note?`<div class="small muted">หมายเหตุ: ${esc(l.custom.note)}</div>`:''}${l.note?`<div class="small muted">${esc(l.note)}</div>`:''}</td><td>${esc(it.type)}</td><td class="num">${l.qty} ${esc(it.unit)}</td><td>${esc(uname(l.owner))}</td><td><span class="chip ${s.c||''}">${s.t}</span></td><td class="num">${l.cost?money(l.cost):'-'}</td><td class="act">${acts}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 async function loanAction(id, a){
   const l=DB.loans.find(x=>x.id===id); const it=loanItem(l); const log=(t)=>{l.log=l.log||[]; l.log.push({at:nowIso(),by:ME.id,a:t});};
@@ -643,14 +643,15 @@ PAGES.claims = (el,args) => {
   let C=DB.claims.filter(c=>gids.includes(c.groupId)&&brOkG(c.groupId));
   const act=c=>!['transferred','cancelled'].includes(c.status);
   const list=C.filter(c=>(claimTab==='all'||(claimTab==='active'?act(c):!act(c)))&&(!q||c.ref.toLowerCase().includes(q)||(group(c.groupId)?.code||'').toLowerCase().includes(q))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-  const canNew=['student','advisor'].includes(myRole());
-  el.innerHTML=`<div class="head-row"><div><h1>เงินสดย่อย</h1><p class="sub">ยื่นเบิกได้ไม่จำกัดครั้งตลอดปีงบประมาณ · หักงบเมื่อนักวิทย์ส่งการเงิน (ตามยอดที่ให้เบิก)</p></div>${canNew?`<a class="btn o" href="#/claims/new">${icon('plus')}ยื่นเบิกเงินสดย่อย</a>`:''}</div>
+  const canNew=['student','advisor'].includes(myRole()), canBack=myRole()==='admin'||(myRole()==='sci'&&DB.groups.some(g=>g.sciId===ME.id));
+  el.innerHTML=`<div class="head-row"><div><h1>เงินสดย่อย</h1><p class="sub">ยื่นเบิกได้ไม่จำกัดครั้งตลอดปีงบประมาณ · หักงบเมื่อนักวิทย์ส่งการเงิน (ตามยอดที่ให้เบิก)</p></div>${canBack?`<button class="btn g" id="backfill">${icon('plus')}บันทึกการเบิกย้อนหลัง</button>`:''}${canNew?`<a class="btn o" href="#/claims/new">${icon('plus')}ยื่นเบิกเงินสดย่อย</a>`:''}</div>
   <div class="row between" style="margin-bottom:12px"><div class="tabs" style="margin:0">${[['active','กำลังดำเนินการ'],['done','เสร็จสิ้น'],['all','ทั้งหมด']].map(([k,t])=>`<button data-t="${k}" class="${claimTab===k?'on':''}">${t}</button>`).join('')}</div>
   <input type="text" id="q" placeholder="ค้นหารหัสอ้างอิง เช่น PC-ATM-2570Q1-001" value="${esc(PAGES.claims._q||'')}" style="max-width:340px"></div>
-  ${list.length?`<div class="items">${list.map(c=>{const g=group(c.groupId)||{}; const s=CLAIM_ST[c.status]; return `<div class="item click" data-go="${c.id}"><div><div class="t">${esc(c.ref)}</div><div class="m">${esc(g.code)} · ยื่นโดย ${esc(uname(c.claimantId))} · ${thDate(c.createdAt)} · ${c.lines.length} รายการ</div></div><div class="right"><div class="num" style="font-weight:700">${money(c.status==='transferred'?c.transferredAmount:claimTotal(c))} บาท</div><span class="chip ${s.c}">${s.t}</span></div></div>`;}).join('')}</div>`:'<div class="empty">ไม่มีรายการ</div>'}`;
+  ${list.length?`<div class="items">${list.map(c=>{const g=group(c.groupId)||{}; const s=CLAIM_ST[c.status]; return `<div class="item click" data-go="${c.id}"><div><div class="t">${esc(c.ref)}${c.backfill?' <span class="chip">บันทึกย้อนหลัง</span>':''}</div><div class="m">${esc(g.code)} · ยื่นโดย ${esc(uname(c.claimantId))} · ${thDate(c.createdAt)} · ${c.lines.length} รายการ</div></div><div class="right"><div class="num" style="font-weight:700">${money(c.status==='transferred'?c.transferredAmount:claimTotal(c))} บาท</div><span class="chip ${s.c}">${s.t}</span></div></div>`;}).join('')}</div>`:'<div class="empty">ไม่มีรายการ</div>'}`;
   $$('[data-t]').forEach(b=>b.onclick=()=>{claimTab=b.dataset.t;rerender();});
   const qi=$('#q'); qi.oninput=()=>{ PAGES.claims._q=qi.value; clearTimeout(qi._t); qi._t=setTimeout(()=>{ rerender(); const n=$('#q'); n.focus(); n.setSelectionRange(n.value.length,n.value.length); },350); };
   $$('[data-go]').forEach(d=>d.onclick=()=>location.hash='#/claims/'+d.dataset.go);
+  const bf=$('#backfill'); if(bf) bf.onclick=()=>backfillDialog();
 };
 function sortedLines(lines){ return lines.slice().sort((a,b)=>(DOC_ORDER[a.docType]-DOC_ORDER[b.docType])||String(a.date).localeCompare(String(b.date))||String(a.book).localeCompare(String(b.book),'th',{numeric:true})); }
 function checklistFor(c){
@@ -736,6 +737,39 @@ function claimEditor(el, c){
   };
   draw();
 }
+/* บันทึกการเบิกเงินสดย่อยย้อนหลัง (เบิกก่อนเริ่มใช้ระบบ) — นักวิทย์/Admin */
+const BF_ST=[['received','ได้รับเอกสารแล้ว ยังไม่ส่งการเงิน'],['finance','ส่งเบิกแล้ว (รอการเงิน)'],['approved','การเงินอนุมัติแล้ว (รอจ่ายคืน)'],['transferred','จ่ายคืนแล้ว']];
+function backfillDialog(c){
+  const gs=(myRole()==='admin'?DB.groups:DB.groups.filter(g=>g.sciId===ME.id)).filter(g=>brOk(g.branch)).sort((a,b)=>String(a.code).localeCompare(String(b.code)));
+  if(!gs.length){ toast('ยังไม่มีกลุ่มที่รับผิดชอบ'); return; }
+  const edit=!!c, today=new Date().toISOString().slice(0,10);
+  const cur=c?{gid:c.groupId,date:(c.lines[0]||{}).date||c.createdAt.slice(0,10),amt:claimTotal(c),who:c.claimantId,st:c.status,paid:c.status==='transferred'?c.transferredAmount:c.approvedAmount,ref:(c.lines[0]||{}).uniRef||'',note:c.backfillNote||''}:{gid:gs[0].id,date:'',amt:'',who:'',st:'transferred',paid:'',ref:'',note:''};
+  const people=gid=>{ const g=group(gid); return [...g.members.map(id=>[id,uname(id)+' (นักศึกษา)']),...(g.advisorId?[[g.advisorId,'อ.'+uname(g.advisorId)+' (อาจารย์ที่ปรึกษา)']]:[])]; };
+  const m=modal(edit?'แก้ไขบันทึกการเบิกย้อนหลัง':'บันทึกการเบิกย้อนหลัง',`<p class="small muted" style="margin-top:0">สำหรับเงินสดย่อยที่เบิกไปแล้วก่อนเริ่มใช้ระบบ · ระบบนำยอดไปหักงบของกลุ่มและนับเป็นยอดเบิกครั้งก่อนในใบปะหน้าครั้งถัดไป</p>
+    <div class="f"><label>กลุ่มที่รับผิดชอบ</label><select id="bg">${gs.map(g=>`<option value="${g.id}" ${g.id===cur.gid?'selected':''}>${esc(g.code)} · ${esc(g.title.length>50?g.title.slice(0,50)+'…':g.title)}</option>`).join('')}</select></div>
+    <div class="grid g2"><div class="f"><label>วันที่เบิก</label><input type="date" id="bd" max="${today}" value="${cur.date}"></div><div class="f"><label>ยอดที่เบิก (บาท)</label><input type="number" id="ba" min="0" step="0.01" value="${cur.amt}"></div></div>
+    <div class="f"><label>ผู้เบิก</label><select id="bw"></select></div>
+    <div class="f"><label>สถานะการดำเนินงานปัจจุบัน</label><div class="items" style="gap:6px">${BF_ST.map(([k,t])=>`<label class="check"><input type="radio" name="bst" value="${k}" ${k===cur.st?'checked':''}> ${t}</label>`).join('')}</div></div>
+    <div class="f" id="bpw"><label id="bpl">ยอดที่การเงินอนุมัติ/จ่ายคืนจริง (ถ้าต่างจากยอดเบิก)</label><input type="number" id="bp" min="0" step="0.01" value="${cur.paid??''}" placeholder="เว้นว่าง = เท่ากับยอดที่เบิก"></div>
+    <div class="grid g2"><div class="f"><label>เลขอ้างอิง/เลขที่เอกสารเดิม (ถ้ามี)</label><input type="text" id="br" value="${esc(cur.ref)}"></div><div class="f"><label>หมายเหตุ (ถ้ามี)</label><input type="text" id="bn" value="${esc(cur.note)}"></div></div>`,
+    {foot:`<button class="btn g" data-no>ยกเลิก</button><button class="btn o" data-ok>${edit?'บันทึกการแก้ไข':'บันทึก'}</button>`});
+  const fillW=()=>{ const v=$('#bw',m.el).value||cur.who; $('#bw',m.el).innerHTML=people($('#bg',m.el).value).map(([id,t])=>`<option value="${id}" ${id===v?'selected':''}>${esc(t)}</option>`).join(''); };
+  const fillP=()=>{ const s=$('input[name="bst"]:checked',m.el).value; $('#bpw',m.el).style.display=['approved','transferred'].includes(s)?'':'none'; $('#bpl',m.el).textContent=s==='transferred'?'ยอดที่จ่ายคืนจริง (ถ้าต่างจากยอดที่เบิก)':'ยอดที่การเงินอนุมัติ (ถ้าต่างจากยอดที่เบิก)'; };
+  fillW(); fillP(); $('#bg',m.el).onchange=fillW; $$('input[name="bst"]',m.el).forEach(r=>r.onchange=fillP);
+  $('[data-no]',m.el).onclick=()=>m.close();
+  $('[data-ok]',m.el).onclick=async()=>{
+    const gid=$('#bg',m.el).value, d=$('#bd',m.el).value, amt=Math.round((Number($('#ba',m.el).value)||0)*100)/100, who=$('#bw',m.el).value, st=$('input[name="bst"]:checked',m.el).value;
+    const pv=$('#bp',m.el).value.trim(), paid=['approved','transferred'].includes(st)&&pv!==''?Math.round(Number(pv)*100)/100:amt;
+    if(!d){ toast('ระบุวันที่เบิก'); return; } if(d>today){ toast('วันที่เบิกต้องไม่เกินวันนี้'); return; } if(!(amt>0)){ toast('ระบุยอดที่เบิก'); return; } if(!who){ toast('เลือกผู้เบิก'); return; }
+    const g=group(gid), at=new Date(d+'T12:00:00').toISOString(), ref0=$('#br',m.el).value.trim(), note=$('#bn',m.el).value.trim();
+    const x=c?JSON.parse(JSON.stringify(c)):{id:uid('c'),ref:'',bank:{bank:'',name:'',no:''},checks:DB.settings.checklist.map(()=>true),history:[],backfill:true,backfillBy:ME.id};
+    if(!c||c.groupId!==gid||periodOf(c.createdAt).q!==periodOf(at).q||periodOf(c.createdAt).fy!==periodOf(at).fy){ const p=periodOf(at); const n=await Store.nextSeq(`PC-${g.branch}-${p.fy}Q${p.q}`); x.ref=`PC-${g.branch}-${p.fy}Q${p.q}-${String(n).padStart(3,'0')}`; }
+    Object.assign(x,{groupId:gid,claimantId:who,createdAt:at,status:st,allowedAmount:amt,approvedAmount:['approved','transferred'].includes(st)?paid:null,transferredAmount:st==='transferred'?paid:0,transferredAt:st==='transferred'?at:null,backfillNote:note,note:'',
+      lines:[{id:(c&&c.lines[0]&&c.lines[0].id)||uid('l'),pay:'cash',docType:'full',category:(DB.settings.categories||[])[0]||'',date:d,vendor:'บันทึกย้อนหลัง (เบิกก่อนเริ่มใช้ระบบ)',book:'',amount:amt,uniRef:ref0||'ย้อนหลัง'}]});
+    x.history.push({at:nowIso(),by:ME.id,a:`${c?'แก้ไข':'บันทึก'}การเบิกย้อนหลัง: เบิกวันที่ ${thDate(at)} ยอด ${money(amt)} บาท โดย ${uname(who)} · สถานะ ${(BF_ST.find(s=>s[0]===st)||[])[1]}${paid!==amt?` · ยอด${st==='transferred'?'จ่ายคืน':'อนุมัติ'} ${money(paid)} บาท`:''}`});
+    await Store.put('claims',x); m.close(); toast((c?'แก้ไขแล้ว — ':'บันทึกแล้ว — ')+x.ref); location.hash='#/claims/'+x.id; rerender();
+  };
+}
 function claimView(el,c){
   if(!c){ el.innerHTML='<div class="empty">ไม่พบรายการ</div>'; return; }
   const g=group(c.groupId), s=CLAIM_ST[c.status], sci=canEditClaimAsSci(c);
@@ -760,7 +794,8 @@ function claimView(el,c){
   ${c.note?`<div class="note o"><b>หมายเหตุล่าสุด:</b> ${esc(c.note)}</div>`:''}
   ${c.overNote?`<div class="note" style="border-color:var(--bad);background:var(--badbg)"><b>เกินวงเงิน:</b> ${esc(c.overNote)}</div>`:''}<div class="grid g4" style="margin-bottom:16px"><div class="stat p"><div class="l">ยอดขอเบิก</div><div class="v">${money(claimTotal(c))}</div></div><div class="stat"><div class="l">ยอดที่ให้เบิก (ส่งการเงิน)</div><div class="v">${c.allowedAmount!=null?money(c.allowedAmount):'-'}</div></div><div class="stat"><div class="l">การเงินอนุมัติ</div><div class="v">${c.approvedAmount!=null?money(c.approvedAmount):'-'}</div></div><div class="stat o"><div class="l">โอนแล้ว (หักงบ)</div><div class="v">${c.status==='transferred'?money(c.transferredAmount):'-'}</div></div></div>
   ${acts?`<div class="row" style="margin-bottom:16px">${acts}</div>`:''}
-  ${(()=>{ const canDoc=owner||myRole()==='admin'; const sciN=uname(g.sciId), hasCert=c.lines.some(l=>l.docType==='cert');
+  ${c.backfill?`<div class="note" style="margin-top:0"><b>บันทึกการเบิกย้อนหลัง</b> — เบิกก่อนเริ่มใช้ระบบ บันทึกโดย ${esc(uname(c.backfillBy))} · ไม่มีเอกสารในระบบ${c.backfillNote?'<br>หมายเหตุ: '+esc(c.backfillNote):''}${sci?`<div class="row" style="margin-top:8px"><button class="btn sm g" data-bfe>แก้ไขบันทึกย้อนหลัง</button><button class="btn sm d" data-bfd>ลบ</button></div>`:''}</div>`:''}
+  ${c.backfill?'':(()=>{ const canDoc=owner||myRole()==='admin'; const sciN=uname(g.sciId), hasCert=c.lines.some(l=>l.docType==='cert');
     const docs=canDoc?[['cover','ใบปะหน้า (ใบสรุปขอเบิก)',`ให้<b>อาจารย์ที่ปรึกษาลงนาม</b> · ระบบใส่ชื่อนักวิทยาศาสตร์ผู้ดูแล (${esc(sciN)}) ไว้ในช่องนักวิทยาศาสตร์ให้แล้ว`],
       ['p7',`แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว`,`ให้<b>อาจารย์ที่ปรึกษาลงนามในช่อง "ประธานกรรมการ" เท่านั้น</b> · ระบบใส่ชื่อ ${esc(sciN)} ไว้ในช่องผู้ซื้อ/จ้างให้แล้ว`],
       ...(hasCert?[['cert','ใบรับรองแทนใบเสร็จ (เติมรายการแล้ว)',`ให้<b>ผู้ยื่นเบิก (${esc(uname(c.claimantId))}) ลงนาม</b>`]]:[])]:[];
@@ -773,6 +808,8 @@ function claimView(el,c){
   <div class="grid g2"><div class="card"><h2>บัญชีรับเงิน</h2><p style="margin:0">${esc(c.bank.bank)}<br>ชื่อบัญชี ${esc(c.bank.name)}<br>เลขที่ ${esc(c.bank.no)}</p></div>
   <div class="card"><h2>ประวัติ</h2><ul class="hist">${c.history.map(h=>`<li><b>${thDateTime(h.at)}</b> · ${esc(uname(h.by))}<br>${esc(h.a)}</li>`).join('')}</ul></div></div>`;
   $$('[data-a]').forEach(b=>b.onclick=()=>claimStep(c,b.dataset.a));
+  const bfe=$('[data-bfe]'); if(bfe) bfe.onclick=()=>backfillDialog(c);
+  const bfd=$('[data-bfd]'); if(bfd) bfd.onclick=async()=>{ if(!await confirmBox('ลบบันทึกย้อนหลัง',`ลบ ${esc(c.ref)} (${money(claimTotal(c))} บาท) — งบของกลุ่มจะคืนตามยอดนี้`)) return; await Store.del('claims',c.id); toast('ลบแล้ว'); location.hash='#/claims'; };
   $$('[data-pdf]').forEach(b=>b.onclick=()=>runPdf(b,()=>PDFGEN[b.dataset.pdf](c)));
 }
 async function claimStep(c,a){
