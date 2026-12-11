@@ -276,17 +276,31 @@ function myGroups(){
   if(myRole()==='advisor') return DB.groups.filter(g=>g.advisorId===ME.id);
   return DB.groups.filter(g=>g.members.includes(ME.id));
 }
-function budget(g){
-  const total = DB.settings.budgetPerStudent * g.members.length;
-  const L = DB.loans.filter(l=>l.groupId===g.id);
+/* ---------- งบแยกตามภาคการศึกษา ----------
+   รายวิชาที่มี 2 ภาค (ตั้งค่า > รายวิชา > จำนวนภาค เช่น แพทย์แผนไทย) งบแต่ละภาคแยกกัน
+   ภาคถัดไปของ 2/Y คือ 1/(Y+1) และของ 1/Y คือ 2/Y */
+const termKey = (t,y) => `${t}/${y}`;
+const nextTerm = (t,y) => Number(t)===2 ? [1,Number(y)+1] : [2,Number(y)];
+function groupTerms(g){ const n=Math.max(1,Number(((DB.settings.termCount||{})[g.branch])||(g.branch==='ATM'?2:1)));
+  const out=[[Number(g.term)||2,Number(g.year)]]; while(out.length<n){ const [t,y]=out[out.length-1]; out.push(nextTerm(t,y)); }
+  return out.map(([t,y])=>({term:t,ay:y,key:termKey(t,y),label:`ภาค ${t}/${y}`})); }
+function termOfDate(g,d){ const T=groupTerms(g); if(T.length===1) return T[0].key; const p=periodOf(d); const k=termKey(p.term,p.ay); if(T.some(x=>x.key===k)) return k;
+  const ord=x=>x.ay*10+(x.term===2?5:0); const v=p.ay*10+(p.term===2?5:0); return v<ord(T[0])?T[0].key:T[T.length-1].key; }
+function currentTermKey(g){ return termOfDate(g,new Date()); }
+function budget(g, key){
+  const T=groupTerms(g); key = key==='all' ? null : (key || (T.length>1 ? currentTermKey(g) : null));
+  const inK = d => !key || termOfDate(g,d)===key;
+  const total = DB.settings.budgetPerStudent * g.members.length * (key?1:T.length);
+  const L = DB.loans.filter(l=>l.groupId===g.id&&inK(l.at));
   const mat = sum(L.filter(l=>l.status==='dispensed'&&loanItem(l).type!=='สารเคมี'), l=>l.cost);
   const chem = sum(L.filter(l=>l.status==='dispensed'&&loanItem(l).type==='สารเคมี'), l=>l.cost);
   const dmg = sum(L.filter(l=>['damaged','lost','failed'].includes(l.status)||(l.status==='issued'&&(l.retDmg||l.retLost))), l=>l.cost);
-  const C = DB.claims.filter(c=>c.groupId===g.id);
+  const C = DB.claims.filter(c=>c.groupId===g.id&&inK(c.createdAt));
   const bills = sum(C.filter(c=>c.status==='transferred'), c=>c.transferredAmount);
   const pending = sum(C.filter(c=>!['transferred','cancelled'].includes(c.status)), c=>c.approvedAmount!=null&&c.status==='approved'?c.approvedAmount:claimTotal(c));
   const cse = mat+chem+dmg, used = cse+bills;
-  return {total, mat, chem, dmg, cse, bills, used, pending, left: total-used};
+  const label = key ? (T.find(x=>x.key===key)||{label:'ภาค '+key}).label : (T.length>1?'ทุกภาค':T[0].label);
+  return {total, mat, chem, dmg, cse, bills, used, pending, left: total-used, key, label, multi:T.length>1};
 }
 const claimTotal = c => sum(c.lines, l=>l.amount);
 function canEditClaimAsSci(c){ const g=group(c.groupId); return myRole()==='admin' || (myRole()==='sci' && g && g.sciId===ME.id); }
@@ -457,12 +471,13 @@ function renderForceChange(){
 
 /* ---------- pages: home ---------- */
 function budgetCard(g){
+  const T=groupTerms(g); const perT = T.length>1 ? `<div class="tw" style="margin-top:12px"><table><thead><tr><th>ภาคการศึกษา (ปีงบ)</th><th class="num">งบ</th><th class="num">ใช้ไป</th><th class="num">รอเบิก</th><th class="num">คงเหลือ</th></tr></thead><tbody>${T.map(t=>{ const x=budget(g,t.key); return `<tr${t.key===currentTermKey(g)?' style="font-weight:700"':''}><td>${t.label} (${fyOfTerm(t.term,t.ay)})${t.key===currentTermKey(g)?' <span class="chip ok">ภาคปัจจุบัน</span>':''}</td><td class="num">${money0(x.total)}</td><td class="num">${money0(x.used)}</td><td class="num">${money0(x.pending)}</td><td class="num">${money0(x.left)}</td></tr>`; }).join('')}</tbody></table><p class="small muted" style="margin:6px 0 0">รายวิชานี้มี ${T.length} ภาค งบแต่ละภาคแยกกัน ภาคละ ${money0(DB.settings.budgetPerStudent)} บาท/คน</p></div>` : '';
   const b=budget(g), pu=b.total?Math.min(100,b.used/b.total*100):0, pp=b.total?Math.min(100-pu,b.pending/b.total*100):0;
   return `<div class="card"><div class="head-row"><div><span class="chip">${esc(g.code)}</span> <span class="chip o">${esc(BRANCHES[g.branch])}</span><h3 style="margin-top:6px">${esc(g.title)}</h3><div class="small muted">อาจารย์ที่ปรึกษา ${esc(uname(g.advisorId))} · นักวิทย์ ${esc(uname(g.sciId))} · ${g.members.length} คน · ภาค ${g.term}/${g.year} · ปีงบประมาณ ${fyOfTerm(g.term,g.year)}</div></div></div>
-  <div class="grid g4"><div class="stat p"><div class="l">งบทั้งหมด</div><div class="v">${money0(b.total)}</div></div><div class="stat"><div class="l">ใช้ไปแล้ว</div><div class="v">${money0(b.used)}</div></div><div class="stat o"><div class="l">รอเบิก (ยังไม่หัก)</div><div class="v">${money0(b.pending)}</div></div><div class="stat"><div class="l">คงเหลือ</div><div class="v" style="color:${b.left<0?'var(--bad)':'var(--ok)'}">${money0(b.left)}</div></div></div>
+  <div class="grid g4"><div class="stat p"><div class="l">งบ${b.multi?' '+b.label:'ทั้งหมด'}</div><div class="v">${money0(b.total)}</div></div><div class="stat"><div class="l">ใช้ไปแล้ว</div><div class="v">${money0(b.used)}</div></div><div class="stat o"><div class="l">รอเบิก (ยังไม่หัก)</div><div class="v">${money0(b.pending)}</div></div><div class="stat"><div class="l">คงเหลือ</div><div class="v" style="color:${b.left<0?'var(--bad)':'var(--ok)'}">${money0(b.left)}</div></div></div>
   <div style="margin-top:12px" class="bar" role="img" aria-label="ใช้ไป ${money0(b.used)} รอเบิก ${money0(b.pending)} จาก ${money0(b.total)} บาท"><i class="u" style="width:${pu}%"></i><i class="pd" style="width:${pp}%"></i></div>
   <div class="legend"><span style="--c:var(--p600)">ใช้ไป</span><span style="--c:var(--o300)">รอเบิก</span><span style="--c:var(--p100)">คงเหลือ</span></div>
-  <div class="small muted" style="margin-top:8px">วัสดุ ${money(b.mat)} · สารเคมี ${money(b.chem)} · ชำรุด/หาย ${money(b.dmg)} · บิลเบิกจ่าย ${money(b.bills)} บาท</div></div>`;
+  <div class="small muted" style="margin-top:8px">${b.multi?'<b>'+b.label+'</b> · ':''}วัสดุ ${money(b.mat)} · สารเคมี ${money(b.chem)} · ชำรุด/หาย ${money(b.dmg)} · บิลเบิกจ่าย ${money(b.bills)} บาท</div>${perT}</div>`;
 }
 PAGES.home = el => {
   const gs = myGroupsF(); const r=myRole();
@@ -804,7 +819,7 @@ function uploadGroupsDialog(){
   if(!ys.length){ toast('ไม่มีปีการศึกษาที่เปิดรับข้อมูล — เพิ่มได้ที่หน้าตั้งค่า'); return; }
   const p=periodOf();
   const m=modal('อัปโหลดข้อมูลโครงงาน',`<p class="small muted" style="margin-top:0">เลือกสาขา ภาคการศึกษา และปีการศึกษาก่อน แล้วเลือกไฟล์ที่ได้รับจากสำนักวิชา ระบบจะจัดกลุ่มตามชื่อโครงงาน (ไทย) และรันรหัสกลุ่มให้</p>
-    <div class="grid g3"><div class="f"><label>สาขา</label><select id="br">${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select></div>
+    <div class="grid g4"><div class="f"><label>สาขา</label><select id="br">${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select></div>
     <div class="f"><label>ภาคการศึกษา</label><select id="tm"><option value="1" ${p.term===1?'selected':''}>1</option><option value="2" ${p.term!==1?'selected':''}>2</option></select></div>
     <div class="f"><label>ปีการศึกษา</label><select id="yr">${ys.map(y=>`<option ${Number(y.year)===p.ay?'selected':''}>${y.year}</option>`).join('')}</select></div><p class="small muted" id="fyh" style="grid-column:1/-1;margin:0"></p></div>
     <div class="f"><label>ไฟล์ข้อมูลโครงงาน (.xlsx / .csv)</label><input type="file" id="fi" accept=".xlsx,.xls,.csv"></div><div id="res"></div>`,{foot:`<button class="btn" data-ok>นำเข้า</button>`});
@@ -855,15 +870,15 @@ function groupView(el,g){
 /* ---------- pages: reports ---------- */
 PAGES.reports = el => {
   const br=curBr(); const gs=myGroupsF();
-  const rows=gs.map(g=>({g,b:budget(g)}));
+  const rows=[]; gs.forEach(g=>groupTerms(g).forEach((t,i,T)=>rows.push({g,b:budget(g,T.length>1?t.key:'all'),tl:T.length>1?t.label:''})));
   el.innerHTML=`<div class="head-row"><div><h1>รายงานงบโครงงาน</h1><p class="sub">รูปแบบเดียวกับชีตสรุปเดิม${br!=='all'?' · '+esc(BRANCHES[br]):''} · ${rows.length} กลุ่ม</p></div><div class="row"><button class="btn g" id="full">${icon('up')}ขยายเต็มจอ</button><button class="btn g" id="csv">${icon('dl')}ดาวน์โหลด CSV</button></div></div>
   <div class="tw rep" id="rtw"><div class="fullbar"><b>รายงานงบโครงงาน${br!=='all'?' · '+esc(BRANCHES[br]):''}</b><button class="btn sm" id="xfull">ปิดเต็มจอ</button></div><table><thead><tr><th>ลำดับ</th>${br==='all'?'<th>สาขา</th>':''}<th>อาจารย์ที่ปรึกษา</th><th class="wt">หัวข้อ</th><th>นักศึกษา</th><th>นักวิทยาศาสตร์</th><th class="num">จำนวน (คน)</th><th class="num">งบทั้งหมด</th><th class="num">ค่าวัสดุ (CSE)</th><th class="num">ค่าสารเคมี (CSE)</th><th class="num">ค่าวัสดุชำรุด/หาย (CSE)</th><th class="num">รวมต้นทุน CSE</th><th class="num">บิลเบิกจ่าย</th><th class="num">รวมค่าใช้จ่ายทั้งหมด</th><th class="num">งบคงเหลือ</th></tr></thead>
-  <tbody>${rows.map(({g,b},i)=>`<tr><td>${i+1}</td>${br==='all'?`<td>${esc(g.branch==='RX'?'Rx':g.branch)}</td>`:''}<td>${esc(uname(g.advisorId))}</td><td class="wt"><a href="#/groups/${g.id}">${esc(g.title)}</a><div class="small muted">${esc(g.code)}</div></td><td class="small">${g.members.map(uname).map(esc).join('<br>')}</td><td>${esc(uname(g.sciId))}</td><td class="num">${g.members.length}</td><td class="num">${money(b.total)}</td><td class="num">${money(b.mat)}</td><td class="num">${money(b.chem)}</td><td class="num">${money(b.dmg)}</td><td class="num">${money(b.cse)}</td><td class="num">${money(b.bills)}</td><td class="num">${money(b.used)}</td><td class="num" style="color:${b.left<0?'var(--bad)':'inherit'}">${money(b.left)}</td></tr>`).join('')}</tbody>
+  <tbody>${rows.map(({g,b,tl},i)=>`<tr><td>${i+1}</td>${br==='all'?`<td>${esc(g.branch==='RX'?'Rx':g.branch)}</td>`:''}<td>${esc(uname(g.advisorId))}</td><td class="wt"><a href="#/groups/${g.id}">${esc(g.title)}</a><div class="small muted">${esc(g.code)}${tl?` · <b style="color:var(--o700)">${tl}</b>`:''}</div></td><td class="small">${g.members.map(uname).map(esc).join('<br>')}</td><td>${esc(uname(g.sciId))}</td><td class="num">${g.members.length}</td><td class="num">${money(b.total)}</td><td class="num">${money(b.mat)}</td><td class="num">${money(b.chem)}</td><td class="num">${money(b.dmg)}</td><td class="num">${money(b.cse)}</td><td class="num">${money(b.bills)}</td><td class="num">${money(b.used)}</td><td class="num" style="color:${b.left<0?'var(--bad)':'inherit'}">${money(b.left)}</td></tr>`).join('')}</tbody>
   <tfoot><tr><td colspan="${br==='all'?6:5}">รวม</td><td class="num">${sum(rows,r=>r.g.members.length)}</td>${['total','mat','chem','dmg','cse','bills','used','left'].map(k=>`<td class="num">${money(sum(rows,r=>r.b[k]))}</td>`).join('')}</tr></tfoot></table></div>`;
   const tw=$('#rtw'); const setFull=on=>{ tw.classList.toggle('full',on); document.body.style.overflow=on?'hidden':''; };
   $('#full').onclick=()=>setFull(true); $('#xfull').onclick=()=>setFull(false);
   document.onkeydown=e=>{ if(e.key==='Escape'&&tw.classList.contains('full')) setFull(false); };
-  $('#csv').onclick=()=>download(`MSL-รายงานงบ-${br}.csv`,toCSV([['ลำดับ','สาขา','รหัสกลุ่ม','อาจารย์ที่ปรึกษา','หัวข้อ','นักศึกษา','นักวิทยาศาสตร์','จำนวน (คน)','งบทั้งหมด','ค่าวัสดุ (CSE)','ค่าสารเคมี (CSE)','ค่าวัสดุชำรุด/หาย (CSE)','รวมต้นทุน CSE','บิลเบิกจ่าย','รวมค่าใช้จ่ายทั้งหมด','งบคงเหลือ'],...rows.map(({g,b},i)=>[i+1,BRANCHES[g.branch],g.code,uname(g.advisorId),g.title,g.members.map(uname).join('\n'),uname(g.sciId),g.members.length,b.total,b.mat,b.chem,b.dmg,b.cse,b.bills,b.used,b.left])]),'text/csv');
+  $('#csv').onclick=()=>download(`MSL-รายงานงบ-${br}.csv`,toCSV([['ลำดับ','สาขา','รหัสกลุ่ม','ภาคการศึกษา','อาจารย์ที่ปรึกษา','หัวข้อ','นักศึกษา','นักวิทยาศาสตร์','จำนวน (คน)','งบทั้งหมด','ค่าวัสดุ (CSE)','ค่าสารเคมี (CSE)','ค่าวัสดุชำรุด/หาย (CSE)','รวมต้นทุน CSE','บิลเบิกจ่าย','รวมค่าใช้จ่ายทั้งหมด','งบคงเหลือ'],...rows.map(({g,b,tl},i)=>[i+1,BRANCHES[g.branch],g.code,tl||('ภาค '+g.term+'/'+g.year),uname(g.advisorId),g.title,g.members.map(uname).join('\n'),uname(g.sciId),g.members.length,b.total,b.mat,b.chem,b.dmg,b.cse,b.bills,b.used,b.left])]),'text/csv');
 };
 
 /* ---------- pages: docs ---------- */
@@ -927,7 +942,7 @@ PAGES.mail = el => {
 PAGES.settings = el => {
   const S=JSON.parse(JSON.stringify(DB.settings));
   el.innerHTML=`<h1>ตั้งค่าระบบ</h1><p class="sub">เฉพาะผู้ดูแลระบบ</p>
-  <div class="card"><h2>รายวิชา</h2>${Object.entries(BRANCHES).map(([k,t])=>`<div class="grid g3"><div class="f"><label>สาขา</label><input type="text" value="${esc(t)}" disabled></div><div class="f"><label>ชื่อวิชา (ไม่ต้องมีคำว่า "วิชา")</label><input type="text" data-cn="${k}" value="${esc(S.courses[k].name)}"></div><div class="f"><label>รหัสวิชา</label><input type="text" data-cc="${k}" value="${esc(S.courses[k].code)}"></div></div>`).join('')}</div>
+  <div class="card"><h2>รายวิชา</h2>${Object.entries(BRANCHES).map(([k,t])=>`<div class="grid g3"><div class="f"><label>สาขา</label><input type="text" value="${esc(t)}" disabled></div><div class="f"><label>ชื่อวิชา (ไม่ต้องมีคำว่า "วิชา")</label><input type="text" data-cn="${k}" value="${esc(S.courses[k].name)}"></div><div class="f"><label>รหัสวิชา</label><input type="text" data-cc="${k}" value="${esc(S.courses[k].code)}"></div><div class="f"><label>จำนวนภาคของรายวิชา (งบแยกแต่ละภาค)</label><select data-tc="${k}">${[1,2].map(n=>`<option value="${n}" ${Number((S.termCount||{})[k]||(k==='ATM'?2:1))===n?'selected':''}>${n} ภาค</option>`).join('')}</select></div></div>`).join('')}<p class="small muted" style="margin:0">รายวิชา 2 ภาค: ภาคแรกคือภาคที่เลือกตอนอัปโหลดกลุ่ม ภาคที่สองคือภาคถัดไป (เช่น 2/2569 → 1/2570) งบภาคละ ${money0(S.budgetPerStudent)} บาท/คน แยกกัน</p></div>
   <div class="card"><h2>ปีการศึกษา</h2><p class="small muted" style="margin-top:-6px">ปีที่ "ปิดรับข้อมูล" จะเลือกตอนอัปโหลดไม่ได้ และกลุ่มในปีนั้นยื่นยืม/เบิกใหม่ไม่ได้ (ข้อมูลเดิมยังดูได้)</p>
   <div class="items" id="yrs">${(S.years||[]).slice().sort((a,b)=>a.year-b.year).map(y=>`<div class="item"><div><div class="t">ปีการศึกษา ${y.year}</div><div class="m">ภาค 1/${y.year} อยู่ในปีงบประมาณ ${y.year} · ภาค 2/${y.year} อยู่ในปีงบประมาณ ${Number(y.year)+1}</div></div><label class="check" style="margin:0"><input type="checkbox" data-yo="${y.year}" ${y.open!==false?'checked':''}> เปิดรับข้อมูล</label></div>`).join('')}</div>
   <div class="row" style="margin-top:10px"><input type="number" id="ny" placeholder="เช่น ${Math.max(2569,...(S.years||[]).map(y=>Number(y.year)))+1}" style="max-width:160px"><button class="btn g" id="addy">${icon('plus')}เพิ่มปีการศึกษา</button></div></div>
@@ -941,7 +956,7 @@ PAGES.settings = el => {
   $$('[data-yo]').forEach(c=>c.onchange=()=>{ const y=S.years.find(v=>String(v.year)===c.dataset.yo); y.open=c.checked; });
   $('#addy').onclick=async()=>{ const y=Number($('#ny').value); if(!(y>2500&&y<2700)){ toast('ใส่ปีการศึกษาแบบ พ.ศ. เช่น 2570'); return; } if(S.years.some(v=>Number(v.year)===y)){ toast('มีปีนี้แล้ว'); return; } S.years.push({year:y,open:true}); DB.settings.years=S.years; await Store.setSettings(Object.assign({},DB.settings,{years:S.years})); toast('เพิ่มปีการศึกษา '+y+' แล้ว'); rerender(); };
   $$('[data-p7]').forEach(i=>i.onchange=async()=>{ if(i.files[0].size>3e6){toast('ไฟล์ใหญ่เกิน 3 MB');return;} S.forms['p7_'+i.dataset.p7]=await readFile(i,false); toast('เลือกไฟล์แล้ว — กดบันทึกการตั้งค่า'); });
-  $('#save').onclick=async()=>{ Object.keys(BRANCHES).forEach(k=>{ S.courses[k]={name:$(`[data-cn="${k}"]`).value.trim().replace(/^วิชา\s*/,''),code:$(`[data-cc="${k}"]`).value.trim()}; });
+  $('#save').onclick=async()=>{ Object.keys(BRANCHES).forEach(k=>{ S.courses[k]={name:$(`[data-cn="${k}"]`).value.trim().replace(/^วิชา\s*/,''),code:$(`[data-cc="${k}"]`).value.trim()}; S.termCount=S.termCount||{}; S.termCount[k]=Number($(`[data-tc="${k}"]`).value)||1; });
     S.bookingUrl=$('#burl').value.trim(); S.budgetPerStudent=Number($('#bud').value)||0; S.reminderDays=Number($('#rem').value)||7; S.categories=$('#cats').value.split('\n').map(x=>x.trim()).filter(Boolean); S.checklist=$('#chk').value.split('\n').map(x=>x.trim()).filter(Boolean);
     await Store.setSettings(S); toast('บันทึกการตั้งค่าแล้ว'); rerender(); };
 };
