@@ -220,3 +220,15 @@ tr.editing td{background:#fff3e0}
 .db-num{text-align:right;font-weight:700;font-size:1.15rem}
 .db-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:middle}
 @media(max-width:700px){.db-row{grid-template-columns:1fr}.db-num{text-align:left}}
+
+/* v0.8.1 คืนของ */
+.ret-split{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.ret-split .rcart{position:sticky;top:16px;border-color:var(--o300);background:linear-gradient(180deg,#fff7ef,#fff)}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.rcard{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff}
+.rcard .t{font-weight:700}.rcard .m{font-size:13px;color:var(--ink2);margin-top:2px;line-height:1.5}
+.rcard.in{border-color:var(--o600);background:#fff7ef}
+.ret-banner{display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit;border-color:var(--o300);background:#fff7ef}
+.ret-banner>div:first-child{font-size:22px;color:var(--o600)}.ret-banner>div:nth-child(2){flex:1}
+@media(max-width:900px){.ret-split{grid-template-columns:1fr}.ret-split .rcart{position:static}}
+.stat .l svg,h2>svg,.ret-banner svg,.chip svg{width:1.1em;height:1.1em;stroke:currentColor;vertical-align:-.15em}

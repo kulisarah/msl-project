@@ -50,17 +50,22 @@ PAGES.loans = (el, args) => {
   const canNew=['student','advisor','sci','scistaff','staff'].includes(r);
   const card=q=>{const g=group(q.groupId)||{}, s=REQ_ST[q.status]||{t:q.status}, n=reqLines(q).length; return `<div class="item click" data-go="${q.id}"><div><div class="t">${esc(q.ref)} · ${esc(FORMS[q.form].short)}</div><div class="m">${esc(g.code||'')} · ${esc(uname(q.requestedBy))} → นักวิทย์ ${esc(uname(q.sciId))} · ${thDate(q.createdAt)} · ${n} รายการ${q.dateFrom?` · ใช้ ${thDate(q.dateFrom)}${q.dateTo?'–'+thDate(q.dateTo):''}`:''}</div></div><span class="chip ${s.c}">${s.t}</span></div>`;};
   // item-level list (filters kept from earlier version)
-  let L = DB.loans.filter(l=>Q.some(q=>q.id===l.reqId));
-  const outstanding = l=>['requested','issued'].includes(l.status);
+  // รายการที่ยืมสำเร็จ (ของยืม) ย้ายไปจัดการที่หน้า "คืนของ"
+  const movedToReturn = l => isBorrowLine(l) && ['issued','returned','damaged','lost'].includes(l.status);
+  const allL = DB.loans.filter(l=>Q.some(q=>q.id===l.reqId));
+  let L = allL.filter(l=>!movedToReturn(l));
+  const nBorrowed = allL.filter(l=>l.status==='issued'&&isBorrowLine(l)&&outstandingQty(l)>0&&gids.includes(l.groupId)).length;
+  const outstanding = l=>['requested'].includes(l.status);
   const fl = L.filter(l=>(loanFilter.st==='all'||(loanFilter.st==='out'?outstanding(l):!outstanding(l)))&&(loanFilter.type==='all'||loanItem(l).type===loanFilter.type)).sort((a,b)=>b.at.localeCompare(a.at));
-  el.innerHTML=`<div class="head-row"><div><h1>${r==='student'?'ยืม-เบิกของ':'ใบเบิก / ยืม-คืน'}</h1><p class="sub">แบบฟอร์ม CSE-LAB-FM-13 · กรอกในระบบแล้วส่งให้นักวิทยาศาสตร์</p></div></div>
+  el.innerHTML=`<div class="head-row"><div><h1>ยืม-เบิก</h1><p class="sub">แบบฟอร์ม CSE-LAB-FM-13 · กรอกในระบบแล้วส่งให้นักวิทยาศาสตร์</p></div></div>
   ${canNew?`<div class="grid g4" style="margin-bottom:16px">${Object.entries(FORMS).map(([k,f])=>`<a class="stat ${k==='chemical'?'o':k==='consumable'?'p':''}" href="#/loans/new/${k}" style="text-decoration:none;color:inherit"><div class="l">${icon('plus')} ${['student','advisor'].includes(r)?'สร้างใบใหม่':'บันทึกใบเบิกกระดาษ'}</div><div style="font-weight:700;color:var(--p900);font-size:17px">${esc(f.short)}</div></a>`).join('')}</div>`:''}
+  ${nBorrowed?`<a class="card ret-banner" href="#/returns"><div>${icon('up')}</div><div><b>ยืมสำเร็จ ${nBorrowed} รายการ</b> — ย้ายไปอยู่ที่ "คืนของ" แล้ว<div class="small muted">กดเพื่อไปลงตะกร้าคืน</div></div><span class="btn sm o">ไปที่คืนของ →</span></a>`:''}
   ${extReq.length?`<div class="card" style="border-color:var(--o300)"><h2>นักวิทย์ท่านอื่นขอเบิก/ยืมจากคลังของฉัน (${extReq.length})</h2><div class="items">${extReq.map(card).join('')}</div></div>`:''}
   ${mine.length?`<div class="card" style="border-color:var(--o300)"><h2>ใบเบิกที่ส่งถึงฉัน (${mine.length})</h2><div class="items">${mine.map(card).join('')}</div></div>`:''}
   <div class="tabs">${[['active','กำลังดำเนินการ'],['done','ปิดแล้ว'],['all','ทั้งหมด']].map(([k,t])=>`<button data-t="${k}" class="${reqTab===k?'on':''}">${t}</button>`).join('')}</div>
   ${list.length?`<div class="items">${list.map(card).join('')}</div>`:'<div class="empty">ยังไม่มีใบเบิก</div>'}
-  <h2 style="margin-top:24px">รายการของทั้งหมด</h2>
-  <div class="row" style="margin-bottom:12px"><div class="seg" id="fst">${[['out','ค้างคืน/รอจ่าย'],['done','คืนแล้ว/ปิดแล้ว'],['all','ทั้งหมด']].map(([k,t])=>`<button data-v="${k}" class="${loanFilter.st===k?'on':''}">${t}</button>`).join('')}</div>
+  <h2 style="margin-top:24px">รายการเบิก/ยืม</h2><p class="small muted" style="margin-top:-6px">ของยืมที่ได้รับแล้วจะย้ายไปอยู่ที่เมนู "คืนของ"</p>
+  <div class="row" style="margin-bottom:12px"><div class="seg" id="fst">${[['out','รอรับของ'],['done','ได้รับแล้ว'],['all','ทั้งหมด']].map(([k,t])=>`<button data-v="${k}" class="${loanFilter.st===k?'on':''}">${t}</button>`).join('')}</div>
   <div class="seg" id="fty">${[['all','ทุกประเภท'],...ITEM_TYPES.map(t=>[t,t])].map(([k,t])=>`<button data-v="${k}" class="${loanFilter.type===k?'on':''}">${t}</button>`).join('')}</div></div>
   ${fl.length?loanTable(fl,false):'<div class="empty">ไม่มีรายการ</div>'}`;
   $$('[data-go]').forEach(d=>d.onclick=()=>location.hash='#/loans/r/'+d.dataset.go);
@@ -188,7 +193,7 @@ function requestView(el, q){
   if(canReturn&&q.status==='issued'){ acts=(q.form==='consumable'?`<button class="btn g" data-q="saveret">บันทึกจำนวนคืน</button>`:'')+(q.form==='chemical'&&isSciHere?`<button class="btn g" data-q="saveafter">บันทึกปริมาณหลังใช้</button>`:'')+(isBorrowForm(q.form)?`<span class="small muted">คืนของผ่านเมนู "คืนของ" — ใบนี้ปิดเองเมื่อคืนครบทุกรายการ</span>`:`<button class="btn" data-q="close">ปิดงาน</button>`); }
   if((isUser)&&q.status==='submitted') acts+=`<button class="btn d" data-q="cancel">ยกเลิกคำขอ</button>`;
   const total=sum(L,l=>prepOf(l)==='done'?l.cost:Number(defAmt(l)||0));
-  el.innerHTML=`<a href="#/loans" class="small">← ใบเบิก / ยืม-คืน</a>
+  el.innerHTML=`<a href="#/loans" class="small">← ยืม-เบิก</a>
   <div class="head-row" style="margin-top:6px"><div class="row"><span class="chip ${s.c}" style="font-size:15px">${s.t}</span><span class="muted small">ส่งโดย ${esc(uname(q.requestedBy))}${q.paper?' (บันทึกแทนจากใบเบิกกระดาษ)':''} · ${thDateTime(q.createdAt)}</span></div><div class="row"><span class="small muted">ใบเบิก (PDF)</span>${pdfBtns('data-qpdf="1"')}</div></div>
   ${!['rejected','cancelled'].includes(q.status)?`<div class="steps">${REQ_FLOW.map((k,i)=>`<div class="${i<idx?'done':i===idx?'cur':''}">${['ส่งคำขอ','จัดเตรียม · นัดรับ · ตรวจรับ',isBorrowForm(q.form)?'รับครบ · ใช้งาน':'รับของครบ','ปิดงาน'][i]}</div>`).join('')}</div>`:''}
   ${q.note?`<div class="note o"><b>หมายเหตุ:</b> ${esc(q.note)}</div>`:''}

@@ -349,10 +349,10 @@ function promptBox(title, label, {value='', type='text', required=true}={}){
 const PAGES = {};
 function nav(){
   const r=myRole(), items=[['home','หน้าหลัก','home']];
-  if(r!=='exec') items.push(['loans', r==='student'?'ยืม-เบิกของ':'ยืม-คืน','flask']);
+  if(r!=='exec') items.push(['loans','ยืม-เบิก','flask']);
+  if(r!=='exec') items.push(['returns','คืนของ','up']);
   if(r==='sci'||r==='admin') items.push(['store','คลังของฉัน','box']);
   if(!isStaffRole(r)) items.push(['claims','เงินสดย่อย','receipt']);
-  if(r!=='exec') items.push(['returns','คืนของ','up']);
   if(r!=='exec') items.push(['training','นัดสอนเครื่องมือ','cal']);
   if(r!=='student') items.push(['groups','กลุ่มโครงงาน','users']);
   if(['admin','exec','head','sci'].includes(r)) items.push(['dash','ภาพรวมงบ','chart']);
@@ -364,7 +364,8 @@ function nav(){
 function badgeFor(k){
   if(k==='claims'&&myRole()==='sci'){ const n=DB.claims.filter(c=>{const g=group(c.groupId);return g&&g.sciId===ME.id&&['submitted','fin_returned'].includes(c.status);}).length; return n?`<span class="badge">${n}</span>`:''; }
   if(k==='loans'){ const n=(DB.requests||[]).filter(q=>['submitted','accepted'].includes(q.status)&&((myRole()==='sci'&&q.sciId===ME.id&&(!q.assigneeId||q.status==='submitted'))||q.assigneeId===ME.id)).length; return n?`<span class="badge">${n}</span>`:''; }
-  if(k==='returns'){ const n=(DB.returns||[]).filter(x=>x.status==='submitted'&&x.checkers&&x.checkers.includes(ME.id)).length; return n?`<span class="badge">${n}</span>`:''; }
+  if(k==='returns'){ if(['student','advisor'].includes(myRole())){ const gids=myGroups().map(g=>g.id); const n=DB.loans.filter(l=>gids.includes(l.groupId)&&l.status==='issued'&&typeof isBorrowLine==='function'&&isBorrowLine(l)&&outstandingQty(l)>0).length; return n?`<span class="badge" title="ของที่ยืมอยู่ รอคืน">${n}</span>`:''; }
+    const n=(DB.returns||[]).filter(x=>x.status==='submitted'&&x.checkers&&x.checkers.includes(ME.id)).length; return n?`<span class="badge">${n}</span>`:''; }
   if(k==='training'){ const n=(DB.trainings||[]).filter(t=>(t.sciId===ME.id&&['submitted','selected'].includes(t.status))||(t.status==='proposed'&&(t.requestedBy===ME.id||(group(t.groupId)||{members:[]}).members.includes(ME.id)))).length; return n?`<span class="badge">${n}</span>`:''; }
   if(k==='users'&&myRole()==='admin'){ const n=DB.profileReqs.filter(p=>p.status==='pending').length; return n?`<span class="badge">${n}</span>`:''; }
   return '';
@@ -379,7 +380,7 @@ function render(){
   const cur = valid?page:'home';
   const nUnread = myNotifs().filter(n=>!n.read).length;
   const navHtml = items.map(([k,t,i])=>`<a href="#/${k}" class="${k===cur?'on':''}">${icon(i)}<span>${t}</span>${badgeFor(k)}</a>`).join('');
-  const bottom = items.filter(i=>['home','dash','loans','claims','training','groups','reports','docs'].includes(i[0])).slice(0,4);
+  const bottom = items.filter(i=>['home','dash','loans','returns','claims','training','groups','reports','docs'].includes(i[0])).slice(0,4);
   $('#app').innerHTML = `
   <div class="shell">
     <aside class="side">
