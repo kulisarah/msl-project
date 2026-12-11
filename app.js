@@ -89,8 +89,11 @@ function bahtText(num){
 
 /* academic / fiscal periods (Buddhist era) */
 function periodOf(d){ const x=new Date(d||Date.now()); const m=x.getMonth()+1, y=x.getFullYear()+543;
-  let term, ay; if(m>=6&&m<=10){term=1;ay=y;} else if(m>=11){term=2;ay=y;} else if(m<=3){term=2;ay=y-1;} else {term=3;ay=y-1;}
+  // ปีงบประมาณ (ต.ค.–ก.ย.) ปีงบ N = ภาค 2/(N-1) [ต.ค.–มี.ค.] + ภาค 1/N [เม.ย.–ก.ย.] เช่น ปีงบ 2570 = 2/2569 + 1/2570
+  let term, ay; if(m>=10){term=2;ay=y;} else if(m<=3){term=2;ay=y-1;} else {term=1;ay=y;}
   const fy = m>=10 ? y+1 : y; const q = m>=10?1 : m<=3?2 : m<=6?3 : 4; return {term, ay, fy, q}; }
+const fyOfTerm = (term, ay) => Number(term)===2 ? Number(ay)+1 : Number(ay);
+const termsOfFy = fy => `2/${fy-1} และ 1/${fy}`;
 function quarterEnd(fy,q){ const ce=fy-543; const ends={1:[ce-1,11,31],2:[ce,2,31],3:[ce,5,30],4:[ce,8,30]}[q]; return new Date(ends[0],ends[1],ends[2]); }
 function workdaysBefore(date,n){ const d=new Date(date); let c=0; while(c<n){ d.setDate(d.getDate()-1); const w=d.getDay(); if(w!==0&&w!==6) c++; } return d; }
 
@@ -455,7 +458,7 @@ function renderForceChange(){
 /* ---------- pages: home ---------- */
 function budgetCard(g){
   const b=budget(g), pu=b.total?Math.min(100,b.used/b.total*100):0, pp=b.total?Math.min(100-pu,b.pending/b.total*100):0;
-  return `<div class="card"><div class="head-row"><div><span class="chip">${esc(g.code)}</span> <span class="chip o">${esc(BRANCHES[g.branch])}</span><h3 style="margin-top:6px">${esc(g.title)}</h3><div class="small muted">อาจารย์ที่ปรึกษา ${esc(uname(g.advisorId))} · นักวิทย์ ${esc(uname(g.sciId))} · ${g.members.length} คน · ภาค ${g.term}/${g.year}</div></div></div>
+  return `<div class="card"><div class="head-row"><div><span class="chip">${esc(g.code)}</span> <span class="chip o">${esc(BRANCHES[g.branch])}</span><h3 style="margin-top:6px">${esc(g.title)}</h3><div class="small muted">อาจารย์ที่ปรึกษา ${esc(uname(g.advisorId))} · นักวิทย์ ${esc(uname(g.sciId))} · ${g.members.length} คน · ภาค ${g.term}/${g.year} · ปีงบประมาณ ${fyOfTerm(g.term,g.year)}</div></div></div>
   <div class="grid g4"><div class="stat p"><div class="l">งบทั้งหมด</div><div class="v">${money0(b.total)}</div></div><div class="stat"><div class="l">ใช้ไปแล้ว</div><div class="v">${money0(b.used)}</div></div><div class="stat o"><div class="l">รอเบิก (ยังไม่หัก)</div><div class="v">${money0(b.pending)}</div></div><div class="stat"><div class="l">คงเหลือ</div><div class="v" style="color:${b.left<0?'var(--bad)':'var(--ok)'}">${money0(b.left)}</div></div></div>
   <div style="margin-top:12px" class="bar" role="img" aria-label="ใช้ไป ${money0(b.used)} รอเบิก ${money0(b.pending)} จาก ${money0(b.total)} บาท"><i class="u" style="width:${pu}%"></i><i class="pd" style="width:${pp}%"></i></div>
   <div class="legend"><span style="--c:var(--p600)">ใช้ไป</span><span style="--c:var(--o300)">รอเบิก</span><span style="--c:var(--p100)">คงเหลือ</span></div>
@@ -478,7 +481,7 @@ PAGES.home = el => {
   }
   if(!DEMO&&['off','ios'].includes(PUSH.state())&&localStorage.getItem('msl_pushask')!=='no') html+=`<div class="note" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${icon('bell')}<span style="flex:1;min-width:200px">${PUSH.state()==='ios'?'อยากได้แจ้งเตือนบน iPhone/iPad? เพิ่มแอปไปยังหน้าจอโฮมก่อน แล้วเปิดการแจ้งเตือนในหน้าโปรไฟล์':'เปิดการแจ้งเตือนบนเครื่องนี้ จะได้รู้ทันทีเมื่อมีเรื่องในบัญชีของคุณ'}</span>${PUSH.state()==='off'?'<button class="btn sm o" data-push="on">เปิดการแจ้งเตือน</button>':''}<button class="btn sm g" id="pushno">ไม่ต้องเตือน</button></div>`;
   const p=periodOf(), qe=quarterEnd(p.fy,p.q), rem=workdaysBefore(qe,DB.settings.reminderDays||7);
-  html+=`<div class="note o">รอบเบิกเงินสดย่อยไตรมาส ${p.q}/${p.fy} สิ้นสุด ${thDate(qe)} — ระบบจะส่งอีเมลเตือนวันที่ ${thDate(rem)} (${DB.settings.reminderDays||7} วันทำการก่อนสิ้นไตรมาส)</div>`;
+  html+=`<div class="note o">รอบเบิกเงินสดย่อยไตรมาส ${p.q}/${p.fy} (ปีงบประมาณ ${p.fy} · ภาค ${termsOfFy(p.fy)}) สิ้นสุด ${thDate(qe)} — ระบบจะส่งอีเมลเตือนวันที่ ${thDate(rem)} (${DB.settings.reminderDays||7} วันทำการก่อนสิ้นไตรมาส)</div>`;
   if(!['admin','exec','head'].includes(r)){
     if(!gs.length) html+=`<div class="empty">ยังไม่มีกลุ่มโครงงานที่เกี่ยวข้อง</div>`;
     html+=gs.map(budgetCard).join('');
@@ -774,7 +777,7 @@ PAGES.groups = (el,args) => {
   const r=myRole(), isAdmin=r==='admin';
   const gs=myGroupsF().filter(g=>g.sciId||isAdmin||['exec','head'].includes(r));
   const pending=DB.groups.filter(g=>!g.sciId && brOk(g.branch) && (isAdmin || (r==='sci' && userBranches(ME).includes(g.branch))));
-  const card=g=>{const b=budget(g);return `<div class="item click" data-go="${g.id}"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div>${g.titleEn?`<div class="m">${esc(g.titleEn)}</div>`:''}<div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year}${yearOpen(g.year)?'':' <span class="chip">ปิดรับข้อมูลแล้ว</span>'} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))} · ${g.sciId?'นักวิทย์ '+esc(uname(g.sciId)):'<span class="chip warn">ยังไม่ผูกนักวิทย์</span>'}</div></div><div class="right"><div class="small muted">คงเหลือ</div><div class="num" style="font-weight:700;color:${b.left<0?'var(--bad)':'var(--ok)'}">${money(b.left)}</div></div></div>`;};
+  const card=g=>{const b=budget(g);return `<div class="item click" data-go="${g.id}"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div>${g.titleEn?`<div class="m">${esc(g.titleEn)}</div>`:''}<div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year} (ปีงบ ${fyOfTerm(g.term,g.year)})${yearOpen(g.year)?'':' <span class="chip">ปิดรับข้อมูลแล้ว</span>'} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))} · ${g.sciId?'นักวิทย์ '+esc(uname(g.sciId)):'<span class="chip warn">ยังไม่ผูกนักวิทย์</span>'}</div></div><div class="right"><div class="small muted">คงเหลือ</div><div class="num" style="font-weight:700;color:${b.left<0?'var(--bad)':'var(--ok)'}">${money(b.left)}</div></div></div>`;};
   el.innerHTML=`<div class="head-row"><div><h1>กลุ่มโครงงาน</h1><p class="sub">${gs.length} กลุ่ม</p></div>${isAdmin?`<div class="row"><button class="btn g" id="tpl">${icon('dl')}เทมเพลตข้อมูลโครงงาน (Excel)</button><button class="btn" id="upb">${icon('up')}อัปโหลดข้อมูลโครงงาน</button></div>`:''}</div>
   ${pending.length?`<div class="card" style="border-color:var(--o300)"><h2>รอผูกนักวิทยาศาสตร์ผู้ดูแล (${pending.length})</h2><p class="small muted" style="margin-top:-6px">ตรวจข้อมูลกลุ่ม แล้วเลือกนักวิทยาศาสตร์และพนักงานที่ดูแล</p><div class="items">${pending.map(g=>`<div class="item"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div>${g.titleEn?`<div class="m">${esc(g.titleEn)}</div>`:''}<div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))}</div></div><div class="row"><a class="btn sm g" href="#/groups/${g.id}">ดูข้อมูล</a><button class="btn sm o" data-bind="${g.id}">ผูกนักวิทย์</button></div></div>`).join('')}</div></div>`:''}
   ${gs.length?`<div class="items">${gs.map(card).join('')}</div>`:(pending.length?'':'<div class="empty">ยังไม่มีกลุ่ม</div>')}`;
@@ -803,8 +806,10 @@ function uploadGroupsDialog(){
   const m=modal('อัปโหลดข้อมูลโครงงาน',`<p class="small muted" style="margin-top:0">เลือกสาขา ภาคการศึกษา และปีการศึกษาก่อน แล้วเลือกไฟล์ที่ได้รับจากสำนักวิชา ระบบจะจัดกลุ่มตามชื่อโครงงาน (ไทย) และรันรหัสกลุ่มให้</p>
     <div class="grid g3"><div class="f"><label>สาขา</label><select id="br">${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select></div>
     <div class="f"><label>ภาคการศึกษา</label><select id="tm"><option value="1" ${p.term===1?'selected':''}>1</option><option value="2" ${p.term!==1?'selected':''}>2</option></select></div>
-    <div class="f"><label>ปีการศึกษา</label><select id="yr">${ys.map(y=>`<option ${Number(y.year)===p.ay?'selected':''}>${y.year}</option>`).join('')}</select></div></div>
+    <div class="f"><label>ปีการศึกษา</label><select id="yr">${ys.map(y=>`<option ${Number(y.year)===p.ay?'selected':''}>${y.year}</option>`).join('')}</select></div><p class="small muted" id="fyh" style="grid-column:1/-1;margin:0"></p></div>
     <div class="f"><label>ไฟล์ข้อมูลโครงงาน (.xlsx / .csv)</label><input type="file" id="fi" accept=".xlsx,.xls,.csv"></div><div id="res"></div>`,{foot:`<button class="btn" data-ok>นำเข้า</button>`});
+  const fyh=()=>{ const t=Number($('#tm',m.el).value), y=Number($('#yr',m.el).value); $('#fyh',m.el).textContent=`ภาค ${t}/${y} อยู่ในปีงบประมาณ ${fyOfTerm(t,y)} (ปีงบ ${fyOfTerm(t,y)} = ภาค ${termsOfFy(fyOfTerm(t,y))})`; };
+  $('#tm',m.el).onchange=$('#yr',m.el).onchange=fyh; fyh();
   $('[data-ok]',m.el).onclick=async()=>{
     const br=$('#br',m.el).value, term=Number($('#tm',m.el).value), year=Number($('#yr',m.el).value), fi=$('#fi',m.el);
     if(!fi.files[0]){ toast('เลือกไฟล์ก่อน'); return; }
@@ -924,7 +929,7 @@ PAGES.settings = el => {
   el.innerHTML=`<h1>ตั้งค่าระบบ</h1><p class="sub">เฉพาะผู้ดูแลระบบ</p>
   <div class="card"><h2>รายวิชา</h2>${Object.entries(BRANCHES).map(([k,t])=>`<div class="grid g3"><div class="f"><label>สาขา</label><input type="text" value="${esc(t)}" disabled></div><div class="f"><label>ชื่อวิชา (ไม่ต้องมีคำว่า "วิชา")</label><input type="text" data-cn="${k}" value="${esc(S.courses[k].name)}"></div><div class="f"><label>รหัสวิชา</label><input type="text" data-cc="${k}" value="${esc(S.courses[k].code)}"></div></div>`).join('')}</div>
   <div class="card"><h2>ปีการศึกษา</h2><p class="small muted" style="margin-top:-6px">ปีที่ "ปิดรับข้อมูล" จะเลือกตอนอัปโหลดไม่ได้ และกลุ่มในปีนั้นยื่นยืม/เบิกใหม่ไม่ได้ (ข้อมูลเดิมยังดูได้)</p>
-  <div class="items" id="yrs">${(S.years||[]).slice().sort((a,b)=>a.year-b.year).map(y=>`<div class="item"><div class="t">ปีการศึกษา ${y.year}</div><label class="check" style="margin:0"><input type="checkbox" data-yo="${y.year}" ${y.open!==false?'checked':''}> เปิดรับข้อมูล</label></div>`).join('')}</div>
+  <div class="items" id="yrs">${(S.years||[]).slice().sort((a,b)=>a.year-b.year).map(y=>`<div class="item"><div><div class="t">ปีการศึกษา ${y.year}</div><div class="m">ภาค 1/${y.year} อยู่ในปีงบประมาณ ${y.year} · ภาค 2/${y.year} อยู่ในปีงบประมาณ ${Number(y.year)+1}</div></div><label class="check" style="margin:0"><input type="checkbox" data-yo="${y.year}" ${y.open!==false?'checked':''}> เปิดรับข้อมูล</label></div>`).join('')}</div>
   <div class="row" style="margin-top:10px"><input type="number" id="ny" placeholder="เช่น ${Math.max(2569,...(S.years||[]).map(y=>Number(y.year)))+1}" style="max-width:160px"><button class="btn g" id="addy">${icon('plus')}เพิ่มปีการศึกษา</button></div></div>
   <div class="card"><h2>ระบบจองเครื่องมือ CSE</h2><div class="f"><label>ลิงก์ที่แนบในนัดสอนเครื่องมือ</label><input type="text" id="burl" value="${esc(S.bookingUrl||'')}"></div></div>
   <div class="card"><h2>งบประมาณและการแจ้งเตือน</h2><div class="grid g2"><div class="f"><label>งบต่อนักศึกษา 1 คน ต่อกลุ่ม (บาท)</label><input type="number" id="bud" value="${S.budgetPerStudent}"></div><div class="f"><label>เตือนก่อนสิ้นไตรมาส (วันทำการ)</label><input type="number" id="rem" value="${S.reminderDays||7}"></div></div></div>
