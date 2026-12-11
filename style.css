@@ -209,3 +209,14 @@ tr.editing td{background:#fff3e0}
 .crop-stage:active{cursor:grabbing}
 .crop-stage img{position:absolute;left:0;top:0;max-width:none;pointer-events:none;transform-origin:0 0}
 .crop-mask{position:absolute;inset:0;pointer-events:none;border-radius:50%;box-shadow:0 0 0 999px rgba(20,12,40,.55);outline:2px solid #fff;outline-offset:-2px}
+
+/* v0.8.0 dashboard */
+.db-bar{position:relative;background:#efe8fa;border-radius:4px;overflow:visible}
+.db-bar i{position:absolute;top:0;bottom:0;border-right:2px solid #fff}
+.db-bar i:first-child{border-radius:4px 0 0 4px}
+.db-over{position:absolute;top:-5px;bottom:-5px;width:3px;margin-left:-1px;background:#a3262b;border-radius:2px}
+.db-rows{display:flex;flex-direction:column;gap:14px}
+.db-row{display:grid;grid-template-columns:200px 1fr 130px;gap:14px;align-items:center}
+.db-num{text-align:right;font-weight:700;font-size:1.15rem}
+.db-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:middle}
+@media(max-width:700px){.db-row{grid-template-columns:1fr}.db-num{text-align:left}}

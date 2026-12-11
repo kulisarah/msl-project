@@ -296,13 +296,16 @@ function budget(g, key){
   const chem = sum(L.filter(l=>l.status==='dispensed'&&loanItem(l).type==='สารเคมี'), l=>l.cost);
   const dmg = sum(L.filter(l=>['damaged','lost','failed'].includes(l.status)||(l.status==='issued'&&(l.retDmg||l.retLost))), l=>l.cost);
   const C = DB.claims.filter(c=>c.groupId===g.id&&inK(c.createdAt));
-  const bills = sum(C.filter(c=>c.status==='transferred'), c=>c.transferredAmount);
-  const pending = sum(C.filter(c=>!['transferred','cancelled'].includes(c.status)), c=>c.approvedAmount!=null&&c.status==='approved'?c.approvedAmount:claimTotal(c));
+  const bills = sum(C.filter(c=>CHARGED.includes(c.status)), claimCharge);
+  const pending = sum(C.filter(c=>['submitted','received','returned'].includes(c.status)), claimTotal);
   const cse = mat+chem+dmg, used = cse+bills;
   const label = key ? (T.find(x=>x.key===key)||{label:'ภาค '+key}).label : (T.length>1?'ทุกภาค':T[0].label);
   return {total, mat, chem, dmg, cse, bills, used, pending, left: total-used, key, label, multi:T.length>1};
 }
 const claimTotal = c => sum(c.lines, l=>l.amount);
+/* งบถูกหักเมื่อนักวิทย์ "ส่งการเงิน" ตามยอดที่ให้เบิก (allowedAmount) → ยอดที่การเงินอนุมัติ → ยอดที่โอนจริง */
+const CHARGED = ['finance','fin_returned','approved','transferred'];
+const claimCharge = c => c.status==='transferred' ? Number(c.transferredAmount)||0 : c.status==='approved'&&c.approvedAmount!=null ? Number(c.approvedAmount) : (c.allowedAmount!=null ? Number(c.allowedAmount) : claimTotal(c));
 function canEditClaimAsSci(c){ const g=group(c.groupId); return myRole()==='admin' || (myRole()==='sci' && g && g.sciId===ME.id); }
 /* in-app notifications */
 async function notify(toIds, text, link){
@@ -352,7 +355,8 @@ function nav(){
   if(r!=='exec') items.push(['returns','คืนของ','up']);
   if(r!=='exec') items.push(['training','นัดสอนเครื่องมือ','cal']);
   if(r!=='student') items.push(['groups','กลุ่มโครงงาน','users']);
-  if(['admin','exec','head','sci'].includes(r)) items.push(['reports','รายงานงบ','chart']);
+  if(['admin','exec','head','sci'].includes(r)) items.push(['dash','ภาพรวมงบ','chart']);
+  if(['admin','exec','head','sci'].includes(r)) items.push(['reports','รายงานงบ','receipt']);
   items.push(['docs','เอกสาร','file']);
   if(r==='admin'){ items.push(['users','ผู้ใช้','user']); items.push(['mail','อีเมลที่ส่ง','mail']); items.push(['settings','ตั้งค่า','cog']); }
   return items;
@@ -375,7 +379,7 @@ function render(){
   const cur = valid?page:'home';
   const nUnread = myNotifs().filter(n=>!n.read).length;
   const navHtml = items.map(([k,t,i])=>`<a href="#/${k}" class="${k===cur?'on':''}">${icon(i)}<span>${t}</span>${badgeFor(k)}</a>`).join('');
-  const bottom = items.filter(i=>['home','loans','claims','training','groups','reports','docs'].includes(i[0])).slice(0,4);
+  const bottom = items.filter(i=>['home','dash','loans','claims','training','groups','reports','docs'].includes(i[0])).slice(0,4);
   $('#app').innerHTML = `
   <div class="shell">
     <aside class="side">
@@ -403,7 +407,7 @@ function render(){
   try{ (PAGES[cur]||PAGES.home)(el, parts.slice(1));
     if(['home','groups','reports','loans','claims','returns','training'].includes(cur||'home')&&!parts.slice(1).filter(Boolean).length){ const bar=brFilterBar(); if(bar){ const at=$('.head-row',el)||$('.sub',el); at?at.insertAdjacentHTML('afterend',bar):el.insertAdjacentHTML('afterbegin',bar); $$('[data-brf]',el).forEach(b=>b.onclick=()=>{ try{localStorage.setItem('msl_brf',b.dataset.brf);}catch(e){} rerender(); }); const gf=$('[data-grf]',el); if(gf) gf.onchange=()=>{ try{localStorage.setItem('msl_grf',gf.value);}catch(e){} rerender(); }; const gx=$('[data-grx]',el); if(gx) gx.onclick=()=>{ try{localStorage.setItem('msl_grf','all');}catch(e){} rerender(); }; } }
   }catch(e){ console.error(e); el.innerHTML=`<div class="card">เกิดข้อผิดพลาด: ${esc(e.message)}</div>`; }
-  $('.content')&&$('.content').classList.toggle('wide',cur==='reports');
+  $('.content')&&$('.content').classList.toggle('wide',cur==='reports'||cur==='dash');
   el.insertAdjacentHTML('beforeend',`<div class="foot">MSL-Project v${esc(CFG.VERSION)} · ฝ่ายห้องปฏิบัติการวิทยาศาสตร์การแพทย์ ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี มหาวิทยาลัยวลัยลักษณ์ · <a href="#/about">เกี่ยวกับระบบ</a></div>`);
   window.scrollTo(0,0);
 }
@@ -505,7 +509,7 @@ PAGES.home = el => {
   el.innerHTML=html; bindPush(el); const pn=$('#pushno'); if(pn) pn.onclick=()=>{ localStorage.setItem('msl_pushask','no'); rerender(); };
 };
 function branchSummaryTable(){
-  const rows=Object.keys(BRANCHES).filter(brOk).map(br=>{ const gs=DB.groups.filter(g=>g.branch===br).map(budget); return [br,gs.length,sum(gs,b=>b.total),sum(gs,b=>b.cse),sum(gs,b=>b.bills),sum(gs,b=>b.used),sum(gs,b=>b.left)]; });
+  const rows=Object.keys(BRANCHES).filter(brOk).map(br=>{ const gs=DB.groups.filter(g=>g.branch===br).map(g=>budget(g,'all')); return [br,gs.length,sum(gs,b=>b.total),sum(gs,b=>b.cse),sum(gs,b=>b.bills),sum(gs,b=>b.used),sum(gs,b=>b.left)]; });
   return `<div class="tw"><table><thead><tr><th>สาขา</th><th class="num">กลุ่ม</th><th class="num">งบทั้งหมด</th><th class="num">ต้นทุน CSE</th><th class="num">บิลเบิกจ่าย</th><th class="num">รวมใช้</th><th class="num">คงเหลือ</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(BRANCHES[r[0]])}</td><td class="num">${r[1]}</td><td class="num">${money(r[2])}</td><td class="num">${money(r[3])}</td><td class="num">${money(r[4])}</td><td class="num">${money(r[5])}</td><td class="num">${money(r[6])}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -639,7 +643,7 @@ PAGES.claims = (el,args) => {
   const act=c=>!['transferred','cancelled'].includes(c.status);
   const list=C.filter(c=>(claimTab==='all'||(claimTab==='active'?act(c):!act(c)))&&(!q||c.ref.toLowerCase().includes(q)||(group(c.groupId)?.code||'').toLowerCase().includes(q))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   const canNew=['student','advisor'].includes(myRole());
-  el.innerHTML=`<div class="head-row"><div><h1>เงินสดย่อย</h1><p class="sub">ยื่นเบิกได้ไม่จำกัดครั้ง · หักงบเมื่อสถานะ "โอนแล้ว"</p></div>${canNew?`<a class="btn o" href="#/claims/new">${icon('plus')}ยื่นเบิกเงินสดย่อย</a>`:''}</div>
+  el.innerHTML=`<div class="head-row"><div><h1>เงินสดย่อย</h1><p class="sub">ยื่นเบิกได้ไม่จำกัดครั้งตลอดปีงบประมาณ · หักงบเมื่อนักวิทย์ส่งการเงิน (ตามยอดที่ให้เบิก)</p></div>${canNew?`<a class="btn o" href="#/claims/new">${icon('plus')}ยื่นเบิกเงินสดย่อย</a>`:''}</div>
   <div class="row between" style="margin-bottom:12px"><div class="tabs" style="margin:0">${[['active','กำลังดำเนินการ'],['done','เสร็จสิ้น'],['all','ทั้งหมด']].map(([k,t])=>`<button data-t="${k}" class="${claimTab===k?'on':''}">${t}</button>`).join('')}</div>
   <input type="text" id="q" placeholder="ค้นหารหัสอ้างอิง เช่น PC-ATM-2570Q1-001" value="${esc(PAGES.claims._q||'')}" style="max-width:340px"></div>
   ${list.length?`<div class="items">${list.map(c=>{const g=group(c.groupId)||{}; const s=CLAIM_ST[c.status]; return `<div class="item click" data-go="${c.id}"><div><div class="t">${esc(c.ref)}</div><div class="m">${esc(g.code)} · ยื่นโดย ${esc(uname(c.claimantId))} · ${thDate(c.createdAt)} · ${c.lines.length} รายการ</div></div><div class="right"><div class="num" style="font-weight:700">${money(c.status==='transferred'?c.transferredAmount:claimTotal(c))} บาท</div><span class="chip ${s.c}">${s.t}</span></div></div>`;}).join('')}</div>`:'<div class="empty">ไม่มีรายการ</div>'}`;
@@ -753,7 +757,7 @@ function claimView(el,c){
   <div class="head-row"><div><h1>${esc(c.ref)}</h1><p class="sub" style="margin:0">กลุ่ม ${esc(g.code)} · ${esc(g.title)}<br>ยื่นโดย ${esc(uname(c.claimantId))} · ${thDateTime(c.createdAt)}</p></div><span class="chip ${s.c}" style="font-size:16px">${s.t}</span></div>
   ${c.status!=='cancelled'?`<div class="steps">${CLAIM_FLOW.map((k,i)=>`<div class="${i<idx?'done':i===idx?'cur':''}">${CLAIM_ST[k].t}</div>`).join('')}</div>`:''}
   ${c.note?`<div class="note o"><b>หมายเหตุล่าสุด:</b> ${esc(c.note)}</div>`:''}
-  <div class="grid g3" style="margin-bottom:16px"><div class="stat p"><div class="l">ยอดขอเบิก</div><div class="v">${money(claimTotal(c))}</div></div><div class="stat"><div class="l">การเงินอนุมัติ</div><div class="v">${c.approvedAmount!=null?money(c.approvedAmount):'-'}</div></div><div class="stat o"><div class="l">โอนแล้ว (หักงบ)</div><div class="v">${c.status==='transferred'?money(c.transferredAmount):'-'}</div></div></div>
+  ${c.overNote?`<div class="note" style="border-color:var(--bad);background:var(--badbg)"><b>เกินวงเงิน:</b> ${esc(c.overNote)}</div>`:''}<div class="grid g4" style="margin-bottom:16px"><div class="stat p"><div class="l">ยอดขอเบิก</div><div class="v">${money(claimTotal(c))}</div></div><div class="stat"><div class="l">ยอดที่ให้เบิก (ส่งการเงิน)</div><div class="v">${c.allowedAmount!=null?money(c.allowedAmount):'-'}</div></div><div class="stat"><div class="l">การเงินอนุมัติ</div><div class="v">${c.approvedAmount!=null?money(c.approvedAmount):'-'}</div></div><div class="stat o"><div class="l">โอนแล้ว (หักงบ)</div><div class="v">${c.status==='transferred'?money(c.transferredAmount):'-'}</div></div></div>
   ${acts?`<div class="row" style="margin-bottom:16px">${acts}</div>`:''}
   ${(()=>{ const canDoc=owner||myRole()==='admin'; const sciN=uname(g.sciId), hasCert=c.lines.some(l=>l.docType==='cert');
     const docs=canDoc?[['cover','ใบปะหน้า (ใบสรุปขอเบิก)',`ให้<b>อาจารย์ที่ปรึกษาลงนาม</b> · ระบบใส่ชื่อนักวิทยาศาสตร์ผู้ดูแล (${esc(sciN)}) ไว้ในช่องนักวิทยาศาสตร์ให้แล้ว`],
@@ -774,13 +778,29 @@ async function claimStep(c,a){
   const g=group(c.groupId); const h=t=>c.history.push({at:nowIso(),by:ME.id,a:t});
   if(a==='received'){ c.status='received'; c.note=''; h('นักวิทย์ได้รับเอกสารตัวจริง'); await sendMail(groupPeople(g),`[MSL-Project] นักวิทย์ได้รับเอกสาร ${c.ref} แล้ว`,`คำขอเบิก ${c.ref} ของกลุ่ม ${g.code}\nนักวิทยาศาสตร์ (${ME.name}) ได้รับเอกสารตัวจริงแล้ว และกำลังตรวจสอบ`); }
   else if(a==='returned'||a==='fin_returned'){ const why=await promptBox(a==='returned'?'ตีกลับให้ผู้ยื่นแก้':'การเงินตีกลับ','เหตุผล/สิ่งที่ต้องแก้',{type:'textarea'}); if(why===null) return; c.status=a; c.note=why; h((a==='returned'?'ตีกลับให้แก้: ':'การเงินตีกลับ: ')+why); }
-  else if(a==='finance'){ if(c.lines.some(l=>!String(l.uniRef||'').trim())){ toast('ใส่เลขอ้างอิงให้ครบก่อน'); return; } c.status='finance'; c.note=''; h('ส่งการเงิน'); }
-  else if(a==='approved'){ const v=await promptBox('ยอดที่การเงินอนุมัติ','จำนวนเงิน (บาท) — แก้ได้ถ้าการเงินอนุมัติไม่ตรงกับยอดขอเบิก',{type:'number',value:(c.approvedAmount??claimTotal(c)).toFixed(2)}); if(v===null) return; const n=Number(v)||0; let why='';
-    if(Math.abs(n-claimTotal(c))>0.001){ why=await promptBox('เหตุผลที่ยอดไม่ตรง','เช่น ใบเสร็จบางรายการไม่ผ่าน'); if(why===null) return; }
+  else if(a==='finance'){ if(c.lines.some(l=>!String(l.uniRef||'').trim())){ toast('ใส่เลขอ้างอิงให้ครบก่อน'); return; }
+    const req=claimTotal(c), key=termOfDate(g,c.createdAt), b=budget(g, groupTerms(g).length>1?key:'all'); // c ยังไม่ถูกหัก (สถานะก่อนส่ง)
+    const left=Math.round((b.left+(CHARGED.includes(c.status)?claimCharge(c):0))*100)/100;
+    if(req<=left+0.001){ c.allowedAmount=req; c.overNote=''; c.status='finance'; c.note=''; h(`ส่งการเงิน · ยอดเบิก ${money(req)} บาท อยู่ในวงเงิน (คงเหลือก่อนหัก ${money(left)} บาท) · หักงบกลุ่มแล้ว`); }
+    else {
+      const cap=Math.max(0,left); const over=req-cap;
+      const m=modal('ยอดเบิกเกินวงเงินที่ขออนุมัติ',`<div class="note o" style="margin-top:0">กลุ่ม <b>${esc(g.code)}</b> งบ${b.multi?' '+esc(b.label):''} ${money(b.total)} บาท · ใช้ไปแล้ว ${money(b.used)} บาท · <b>คงเหลือ ${money(left)} บาท</b><br>คำขอนี้เบิก <b>${money(req)} บาท</b> เกินวงเงิน ${money(req-left)} บาท</div>
+        <label class="check" style="align-items:flex-start"><input type="radio" name="ov" value="cap" checked> <span><b>อนุมัติให้เบิกได้ ${money(cap)} บาท</b> ตามวงเงินที่ขออนุมัติ<br><span class="small muted">ส่วนเกิน ${money(over)} บาท เบิกไม่ได้ · งบกลุ่มเหลือ 0</span></span></label>
+        <label class="check" style="align-items:flex-start"><input type="radio" name="ov" value="full"> <span><b>ให้เบิกได้เต็มจำนวน ${money(req)} บาท</b><br><span class="small muted" style="color:var(--bad)">งบโครงงานกลุ่มนี้จะติดลบ ${money(req-left)} บาท</span></span></label>
+        <div class="f"><label>หมายเหตุเพิ่มเติม (ถ้ามี)</label><input id="ovn" type="text"></div>`,{foot:`<button class="btn g" data-no>ยกเลิก</button><button class="btn o" data-ok>ส่งการเงิน</button>`});
+      const ok=await new Promise(res=>{ $('[data-no]',m.el).onclick=()=>{ m.close(); res(null); }; $('[data-ok]',m.el).onclick=()=>{ const v=$('input[name="ov"]:checked',m.el).value, n=$('#ovn',m.el).value.trim(); m.close(); res({v,n}); }; });
+      if(!ok) return;
+      if(ok.v==='cap'){ c.allowedAmount=cap; c.overNote=`ขอเบิก ${money(req)} บาท เกินวงเงินคงเหลือ ${money(left)} บาท — อนุมัติให้เบิกได้ ${money(cap)} บาท ตามวงเงินที่ขออนุมัติ`; }
+      else { c.allowedAmount=req; c.overNote=`ขอเบิก ${money(req)} บาท เกินวงเงินคงเหลือ ${money(left)} บาท — ให้เบิกได้เต็มจำนวน งบโครงงานติดลบ ${money(req-left)} บาท`; }
+      if(ok.n) c.overNote+=' · '+ok.n;
+      c.status='finance'; c.note=c.overNote; h('ส่งการเงิน · '+c.overNote);
+    } }
+  else if(a==='approved'){ const v=await promptBox('ยอดที่การเงินอนุมัติ','จำนวนเงิน (บาท) — แก้ได้ถ้าการเงินอนุมัติไม่ตรงกับยอดขอเบิก',{type:'number',value:(c.approvedAmount??c.allowedAmount??claimTotal(c)).toFixed(2)}); if(v===null) return; const n=Number(v)||0; let why='';
+    if(Math.abs(n-(c.allowedAmount??claimTotal(c)))>0.001){ why=await promptBox('เหตุผลที่ยอดไม่ตรง','เช่น ใบเสร็จบางรายการไม่ผ่าน'); if(why===null) return; }
     c.approvedAmount=n; c.status='approved'; c.note=why; h('การเงินอนุมัติ '+money(n)+' บาท'+(why?' — '+why:'')); }
-  else if(a==='transferred'||a==='fixtransfer'){ const v=await promptBox(a==='transferred'?'บันทึกโอนแล้ว':'แก้ยอดที่โอน','ยอดที่โอนจริง (บาท) — ระบบจะหักงบกลุ่มตามยอดนี้',{type:'number',value:(a==='transferred'?(c.approvedAmount??claimTotal(c)):c.transferredAmount).toFixed(2)}); if(v===null) return;
+  else if(a==='transferred'||a==='fixtransfer'){ const v=await promptBox(a==='transferred'?'บันทึกโอนแล้ว':'แก้ยอดที่โอน','ยอดที่โอนจริง (บาท) — ระบบจะหักงบกลุ่มตามยอดนี้',{type:'number',value:(a==='transferred'?(c.approvedAmount??c.allowedAmount??claimTotal(c)):c.transferredAmount).toFixed(2)}); if(v===null) return;
     const n=Number(v)||0; if(a==='fixtransfer'){ h(`แก้ยอดที่โอน ${money(c.transferredAmount)} → ${money(n)} บาท`); c.transferredAmount=n; }
-    else { c.transferredAmount=n; c.status='transferred'; c.transferredAt=nowIso(); c.note=''; h('โอนแล้ว '+money(n)+' บาท (หักงบกลุ่ม)'); await sendMail(groupPeople(g),`[MSL-Project] โอนเงิน ${c.ref} แล้ว`,`คำขอเบิก ${c.ref} ของกลุ่ม ${g.code}\nโอนเงินจำนวน ${money(n)} บาท เข้าบัญชี ${c.bank.bank} ${c.bank.name} แล้ว\nงบคงเหลือของกลุ่มจะอัปเดตในระบบ`); } }
+    else { c.transferredAmount=n; c.status='transferred'; c.transferredAt=nowIso(); c.note=''; h('โอนแล้ว '+money(n)+' บาท (ยอดหักงบกลุ่มปรับตามยอดโอนจริง)'); await sendMail(groupPeople(g),`[MSL-Project] โอนเงิน ${c.ref} แล้ว`,`คำขอเบิก ${c.ref} ของกลุ่ม ${g.code}\nโอนเงินจำนวน ${money(n)} บาท เข้าบัญชี ${c.bank.bank} ${c.bank.name} แล้ว\nงบคงเหลือของกลุ่มจะอัปเดตในระบบ`); } }
   else if(a==='cancelled'){ if(!await confirmBox('ยกเลิกคำขอ',`ยกเลิกคำขอ ${esc(c.ref)}?`,'ยกเลิกคำขอ')) return; c.status='cancelled'; h('ยกเลิกคำขอ'); }
   if(['returned','fin_returned','finance','approved','cancelled'].includes(c.status)) await notify(groupPeople(g),`${c.ref} สถานะ: ${CLAIM_ST[c.status].t}${c.note?' — '+c.note:''}`,'#/claims/'+c.id);
   await Store.put('claims',c); toast('บันทึกแล้ว'); rerender();
@@ -871,14 +891,14 @@ function groupView(el,g){
 PAGES.reports = el => {
   const br=curBr(); const gs=myGroupsF();
   const rows=[]; gs.forEach(g=>groupTerms(g).forEach((t,i,T)=>rows.push({g,b:budget(g,T.length>1?t.key:'all'),tl:T.length>1?t.label:''})));
-  el.innerHTML=`<div class="head-row"><div><h1>รายงานงบโครงงาน</h1><p class="sub">รูปแบบเดียวกับชีตสรุปเดิม${br!=='all'?' · '+esc(BRANCHES[br]):''} · ${rows.length} กลุ่ม</p></div><div class="row"><button class="btn g" id="full">${icon('up')}ขยายเต็มจอ</button><button class="btn g" id="csv">${icon('dl')}ดาวน์โหลด CSV</button></div></div>
+  el.innerHTML=`<div class="head-row"><div><h1>รายงานงบโครงงาน</h1><p class="sub">รูปแบบเดียวกับชีตสรุปเดิม${br!=='all'?' · '+esc(BRANCHES[br]):''} · ${rows.length} กลุ่ม</p></div><div class="row"><button class="btn g" id="full">${icon('up')}ขยายเต็มจอ</button>${pdfBtns('data-rep="1"')}</div></div>
   <div class="tw rep" id="rtw"><div class="fullbar"><b>รายงานงบโครงงาน${br!=='all'?' · '+esc(BRANCHES[br]):''}</b><button class="btn sm" id="xfull">ปิดเต็มจอ</button></div><table><thead><tr><th>ลำดับ</th>${br==='all'?'<th>สาขา</th>':''}<th>อาจารย์ที่ปรึกษา</th><th class="wt">หัวข้อ</th><th>นักศึกษา</th><th>นักวิทยาศาสตร์</th><th class="num">จำนวน (คน)</th><th class="num">งบทั้งหมด</th><th class="num">ค่าวัสดุ (CSE)</th><th class="num">ค่าสารเคมี (CSE)</th><th class="num">ค่าวัสดุชำรุด/หาย (CSE)</th><th class="num">รวมต้นทุน CSE</th><th class="num">บิลเบิกจ่าย</th><th class="num">รวมค่าใช้จ่ายทั้งหมด</th><th class="num">งบคงเหลือ</th></tr></thead>
   <tbody>${rows.map(({g,b,tl},i)=>`<tr><td>${i+1}</td>${br==='all'?`<td>${esc(g.branch==='RX'?'Rx':g.branch)}</td>`:''}<td>${esc(uname(g.advisorId))}</td><td class="wt"><a href="#/groups/${g.id}">${esc(g.title)}</a><div class="small muted">${esc(g.code)}${tl?` · <b style="color:var(--o700)">${tl}</b>`:''}</div></td><td class="small">${g.members.map(uname).map(esc).join('<br>')}</td><td>${esc(uname(g.sciId))}</td><td class="num">${g.members.length}</td><td class="num">${money(b.total)}</td><td class="num">${money(b.mat)}</td><td class="num">${money(b.chem)}</td><td class="num">${money(b.dmg)}</td><td class="num">${money(b.cse)}</td><td class="num">${money(b.bills)}</td><td class="num">${money(b.used)}</td><td class="num" style="color:${b.left<0?'var(--bad)':'inherit'}">${money(b.left)}</td></tr>`).join('')}</tbody>
   <tfoot><tr><td colspan="${br==='all'?6:5}">รวม</td><td class="num">${sum(rows,r=>r.g.members.length)}</td>${['total','mat','chem','dmg','cse','bills','used','left'].map(k=>`<td class="num">${money(sum(rows,r=>r.b[k]))}</td>`).join('')}</tr></tfoot></table></div>`;
   const tw=$('#rtw'); const setFull=on=>{ tw.classList.toggle('full',on); document.body.style.overflow=on?'hidden':''; };
   $('#full').onclick=()=>setFull(true); $('#xfull').onclick=()=>setFull(false);
   document.onkeydown=e=>{ if(e.key==='Escape'&&tw.classList.contains('full')) setFull(false); };
-  $('#csv').onclick=()=>download(`MSL-รายงานงบ-${br}.csv`,toCSV([['ลำดับ','สาขา','รหัสกลุ่ม','ภาคการศึกษา','อาจารย์ที่ปรึกษา','หัวข้อ','นักศึกษา','นักวิทยาศาสตร์','จำนวน (คน)','งบทั้งหมด','ค่าวัสดุ (CSE)','ค่าสารเคมี (CSE)','ค่าวัสดุชำรุด/หาย (CSE)','รวมต้นทุน CSE','บิลเบิกจ่าย','รวมค่าใช้จ่ายทั้งหมด','งบคงเหลือ'],...rows.map(({g,b,tl},i)=>[i+1,BRANCHES[g.branch],g.code,tl||('ภาค '+g.term+'/'+g.year),uname(g.advisorId),g.title,g.members.map(uname).join('\n'),uname(g.sciId),g.members.length,b.total,b.mat,b.chem,b.dmg,b.cse,b.bills,b.used,b.left])]),'text/csv');
+  $$('[data-rep]').forEach(b=>b.onclick=()=>runPdf(b,()=>reportPdf(periodOf().fy, br)));
 };
 
 /* ---------- pages: docs ---------- */

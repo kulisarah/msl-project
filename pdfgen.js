@@ -56,8 +56,8 @@ class Doc {
 }
 
 function claimsInTerm(c){
-  const g=group(c.groupId); const p=periodOf(c.createdAt);
-  return DB.claims.filter(x=>x.groupId===c.groupId && x.status!=='cancelled' && (()=>{const q=periodOf(x.createdAt);return q.term===p.term&&q.ay===p.ay;})() && x.createdAt<=c.createdAt)
+  const g=group(c.groupId); const k=termOfDate(g,c.createdAt);
+  return DB.claims.filter(x=>x.groupId===c.groupId && x.status!=='cancelled' && termOfDate(g,x.createdAt)===k && x.createdAt<=c.createdAt)
     .sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
 }
 const fmt = n => money(n);
@@ -75,7 +75,7 @@ const PDFGEN = {
     await D.save(fileSafe(`${c.ref}_ใบปะหน้า.pdf`));
   },
   async _cover(D,c,k){
-    const g=group(c.groupId), S=DB.settings, course=S.courses[g.branch]||{name:'',code:''}, p=periodOf(c.createdAt);
+    const g=group(c.groupId), S=DB.settings, course=S.courses[g.branch]||{name:'',code:''}, p=(()=>{ const [t,y]=termOfDate(g,c.createdAt).split('/').map(Number); return {term:t,ay:y}; })();
     const fs=12*k, L=43, R=552, step0=26*k, BOTTOM=D.H-24;
     await D.text(c.ref, R, 28, {size:10, align:'right', color:'#333'});
     const yT=50+8*k;
