@@ -57,7 +57,7 @@ PAGES.loans = (el, args) => {
   const nBorrowed = allL.filter(l=>l.status==='issued'&&isBorrowLine(l)&&outstandingQty(l)>0&&gids.includes(l.groupId)).length;
   const outstanding = l=>['requested'].includes(l.status);
   const fl = L.filter(l=>(loanFilter.st==='all'||(loanFilter.st==='out'?outstanding(l):!outstanding(l)))&&(loanFilter.type==='all'||loanItem(l).type===loanFilter.type)).sort((a,b)=>b.at.localeCompare(a.at));
-  const canBack=r==='admin'||(r==='sci'&&DB.groups.some(g=>g.sciId===ME.id));
+  const canBack=['admin','sci','head'].includes(r);
   el.innerHTML=`<div class="head-row"><div><h1>ยืม-เบิก</h1><p class="sub">แบบฟอร์ม CSE-LAB-FM-13 · กรอกในระบบแล้วส่งให้นักวิทยาศาสตร์</p></div>${canBack?`<button class="btn g" id="lbackfill">${icon('plus')}บันทึกการเบิก/ยืมย้อนหลัง</button>`:''}</div>
   ${canNew?`<div class="grid g4" style="margin-bottom:16px">${Object.entries(FORMS).map(([k,f])=>`<a class="stat ${k==='chemical'?'o':k==='consumable'?'p':''}" href="#/loans/new/${k}" style="text-decoration:none;color:inherit"><div class="l">${icon('plus')} ${['student','advisor'].includes(r)?'สร้างใบใหม่':'บันทึกใบเบิกกระดาษ'}</div><div style="font-weight:700;color:var(--p900);font-size:17px">${esc(f.short)}</div></a>`).join('')}</div>`:''}
   ${nBorrowed?`<a class="card ret-banner" href="#/returns"><div>${icon('up')}</div><div><b>ยืมสำเร็จ ${nBorrowed} รายการ</b> — ย้ายไปอยู่ที่ "คืนของ" แล้ว<div class="small muted">กดเพื่อไปลงตะกร้าคืน</div></div><span class="btn sm o">ไปที่คืนของ →</span></a>`:''}
@@ -80,8 +80,7 @@ PAGES.loans = (el, args) => {
 /* บันทึกการเบิก/ยืม วัสดุ อุปกรณ์ สารเคมี ย้อนหลัง (ก่อนเริ่มใช้ระบบ) — นักวิทย์/Admin */
 const LBF_ST = { use:[['dispensed','เบิกแล้ว (ใช้หมด/ไม่ต้องคืน)']], borrow:[['issued','ยังยืมอยู่ (ไปจัดการคืนที่เมนูคืนของ)'],['returned','คืนแล้ว'],['damaged','ชำรุด (คิดเงินตามราคา)'],['lost','สูญหาย (คิดเงินตามราคา)']] };
 function loanBackfillDialog(){
-  const gs=(myRole()==='admin'?DB.groups:DB.groups.filter(g=>g.sciId===ME.id)).filter(g=>brOk(g.branch)).sort((a,b)=>String(a.code).localeCompare(String(b.code)));
-  if(!gs.length){ toast('ยังไม่มีกลุ่มที่รับผิดชอบ'); return; }
+  const gs=backfillGroups(); if(!gs) return;
   const items=DB.items.filter(i=>myRole()==='admin'||i.owner===ME.id).sort((a,b)=>a.type.localeCompare(b.type)||a.name.localeCompare(b.name));
   const today=new Date().toISOString().slice(0,10);
   const rows=[]; const blank=()=>({itemId:items[0]?items[0].id:'',custom:{name:'',size:'',unit:'',type:'วัสดุสิ้นเปลือง',price:0},qty:1,price:items[0]?Number(items[0].price)||0:0,st:'',cost:null});

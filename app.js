@@ -643,7 +643,7 @@ PAGES.claims = (el,args) => {
   let C=DB.claims.filter(c=>gids.includes(c.groupId)&&brOkG(c.groupId));
   const act=c=>!['transferred','cancelled'].includes(c.status);
   const list=C.filter(c=>(claimTab==='all'||(claimTab==='active'?act(c):!act(c)))&&(!q||c.ref.toLowerCase().includes(q)||(group(c.groupId)?.code||'').toLowerCase().includes(q))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-  const canNew=['student','advisor'].includes(myRole()), canBack=myRole()==='admin'||(myRole()==='sci'&&DB.groups.some(g=>g.sciId===ME.id));
+  const canNew=['student','advisor'].includes(myRole()), canBack=['admin','sci','head'].includes(myRole());
   el.innerHTML=`<div class="head-row"><div><h1>เงินสดย่อย</h1><p class="sub">ยื่นเบิกได้ไม่จำกัดครั้งตลอดปีงบประมาณ · หักงบเมื่อนักวิทย์ส่งการเงิน (ตามยอดที่ให้เบิก)</p></div>${canBack?`<button class="btn g" id="backfill">${icon('plus')}บันทึกการเบิกย้อนหลัง</button>`:''}${canNew?`<a class="btn o" href="#/claims/new">${icon('plus')}ยื่นเบิกเงินสดย่อย</a>`:''}</div>
   <div class="row between" style="margin-bottom:12px"><div class="tabs" style="margin:0">${[['active','กำลังดำเนินการ'],['done','เสร็จสิ้น'],['all','ทั้งหมด']].map(([k,t])=>`<button data-t="${k}" class="${claimTab===k?'on':''}">${t}</button>`).join('')}</div>
   <input type="text" id="q" placeholder="ค้นหารหัสอ้างอิง เช่น PC-ATM-2570Q1-001" value="${esc(PAGES.claims._q||'')}" style="max-width:340px"></div>
@@ -764,11 +764,19 @@ async function showSlip(c){
   if(s.type==='application/pdf') return viewPdf(s.data,s.name);
   const m=modal('สลิปหลักฐานการโอน · '+c.ref,`<img src="${s.data}" alt="สลิปการโอน" style="width:100%;border-radius:10px;border:1px solid var(--line)"><p class="small muted">จ่ายคืน ${money(c.transferredAmount)} บาท · ${thDateTime(c.transferredAt||s.at)} · โดย ${esc(uname(s.by))}</p>`,{foot:`<a class="btn g" href="${s.data}" download="สลิป-${esc(c.ref)}.jpg">${icon('dl')}ดาวน์โหลด</a>`});
 }
+/* กลุ่มที่บันทึกย้อนหลังได้: Admin/หัวหน้า = ทุกกลุ่ม · นักวิทย์ = กลุ่มที่เป็นผู้ประสาน (ถ้ายังไม่ได้ผูก ใช้กลุ่มในสาขาของตัวเอง) */
+function backfillGroups(){
+  const r=myRole(); let gs;
+  if(['admin','head'].includes(r)) gs=DB.groups.slice();
+  else { gs=DB.groups.filter(g=>g.sciId===ME.id); if(!gs.length){ const br=userBranches(ME); gs=DB.groups.filter(g=>br.includes(g.branch)); } }
+  gs=gs.sort((a,b)=>String(a.code).localeCompare(String(b.code)));
+  if(!gs.length){ { const m=modal('ยังไม่มีกลุ่มโครงงาน','<p>ยังไม่มีกลุ่มโครงงานที่คุณรับผิดชอบในระบบ</p><p class="small muted">เพิ่มหรืออัปโหลดกลุ่มโครงงานที่เมนู "กลุ่มโครงงาน" ก่อน แล้วจึงบันทึกการเบิกย้อนหลัง</p>',{foot:'<a class="btn" href="#/groups" data-ok>ไปที่กลุ่มโครงงาน</a>'}); $('[data-ok]',m.el).onclick=()=>m.close(); } return null; }
+  return gs;
+}
 /* บันทึกการเบิกเงินสดย่อยย้อนหลัง (เบิกก่อนเริ่มใช้ระบบ) — นักวิทย์/Admin */
 const BF_ST=[['received','ตรวจเอกสาร (ยังไม่ส่งเบิก)'],['finance','ส่งเบิกแล้ว'],['transferred','จ่ายคืนแล้ว']];
 function backfillDialog(c){
-  const gs=(myRole()==='admin'?DB.groups:DB.groups.filter(g=>g.sciId===ME.id)).filter(g=>brOk(g.branch)).sort((a,b)=>String(a.code).localeCompare(String(b.code)));
-  if(!gs.length){ toast('ยังไม่มีกลุ่มที่รับผิดชอบ'); return; }
+  const gs=backfillGroups(); if(!gs) return;
   const edit=!!c, today=new Date().toISOString().slice(0,10);
   const cur=c?{gid:c.groupId,date:(c.lines[0]||{}).date||c.createdAt.slice(0,10),amt:claimTotal(c),who:c.claimantId,st:c.status,paid:c.status==='transferred'?c.transferredAmount:c.approvedAmount,ref:(c.lines[0]||{}).uniRef||'',note:c.backfillNote||''}:{gid:gs[0].id,date:'',amt:'',who:'',st:'transferred',paid:'',ref:'',note:''};
   const people=gid=>{ const g=group(gid); return [...g.members.map(id=>[id,uname(id)+' (นักศึกษา)']),...(g.advisorId?[[g.advisorId,'อ.'+uname(g.advisorId)+' (อาจารย์ที่ปรึกษา)']]:[])]; };
