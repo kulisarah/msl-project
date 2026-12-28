@@ -143,7 +143,7 @@ function handle_(p){
       if(BLOBS.indexOf(t)>=0){ if(!me.has('admin')&&!me.has('sci')) throw new Error('ไม่มีสิทธิ์'); blobSheet_(t); writeRow_(t,row); return {}; }
       checkWrite_(me,t,row);
       if(t==='users'){ const ex=readTable_('users').find(u=>u.id===row.id); row.pwHash = ex&&ex.pwHash ? ex.pwHash : hash_('0000'); if(!ex) row.mustChange=true;
-        if(ex&&!me.has('admin')){ ['role','roles','mustChange','email','name','phone','studentId','branch','branches','subunits','unit'].forEach(k=>{ if(k in ex) row[k]=ex[k]; else delete row[k]; }); } if(me.id!==row.id) row.photo = ex ? (ex.photo||'') : (row.photo||''); delete row.pw; }
+        if(ex&&!me.has('admin')){ const canStu=(me.has('sci')||me.has('head'))&&['student','advisor'].indexOf(ex.role)>=0&&me.id!==ex.id; const lock=canStu?['role','roles','mustChange','branch','branches','subunits','unit']:['role','roles','mustChange','email','name','phone','studentId','branch','branches','subunits','unit']; lock.forEach(k=>{ if(k in ex) row[k]=ex[k]; else delete row[k]; }); } if(me.id!==row.id) row.photo = ex ? (ex.photo||'') : (row.photo||''); delete row.pw; }
       writeRow_(t,row);
       if(t==='notifs'&&row.uid&&!row.read&&!row.pushed){ sendPush_(row.uid,'MSL-Project',row.text,row.link); }
       return {}; }

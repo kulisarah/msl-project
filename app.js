@@ -331,7 +331,7 @@ function setSession(u, token, role){ ME=u; ACTIVE_ROLE=role||(u?u.role:null); co
 function modal(title, body, {wide=false, foot=''}={}){
   const root=$('#modal-root');
   root.innerHTML=`<div class="mback"><div class="modal ${wide?'wide':''}" role="dialog" aria-modal="true"><div class="mh"><h2>${esc(title)}</h2><button class="x" aria-label="ปิด" data-close>×</button></div><div class="mb">${body}</div>${foot?`<div class="mf">${foot}</div>`:''}</div></div>`;
-  const close=()=>{root.innerHTML='';};
+  const close=()=>{ if(root.dataset.lock) return; root.innerHTML=''; };
   $('[data-close]',root).onclick=close; $('.mback',root).addEventListener('mousedown',e=>{ if(e.target.classList.contains('mback')) close(); });
   return {el:$('.modal',root), close};
 }
@@ -909,49 +909,143 @@ function bindDialog(g){
     <label>พนักงานที่ตรวจรับของคืนได้</label>${stf.map(u=>`<label class="check"><input type="checkbox" data-st="${u.id}" ${(g.staffIds||[]).includes(u.id)?'checked':''}> ${esc(u.name)} <span class="muted small">${esc(ROLES[u.role])}${unitLabel(u)?' · '+esc(unitLabel(u)):''}</span></label>`).join('')||'<p class="small muted">ยังไม่มีพนักงานของสาขานี้ในระบบ</p>'}`,{foot:`<button class="btn" data-ok>บันทึกการผูก</button>`});
   $('[data-ok]',m.el).onclick=async()=>{ const v=$('#sci',m.el).value; if(!v){toast('เลือกนักวิทยาศาสตร์');return;} g.sciId=v; g.staffIds=$$('[data-st]',m.el).filter(x=>x.checked).map(x=>x.dataset.st); g.boundBy=ME.id; g.boundAt=nowIso(); await Store.put('groups',g); m.close(); toast('ผูกนักวิทยาศาสตร์แล้ว'); rerender(); };
 }
+/* ---------- นำเข้าข้อมูลโครงงาน: ตรวจ/แก้ไข → ยืนยัน → นำเข้า (มีแถบความคืบหน้า) ---------- */
+const splitCell = s => String(s||'').split(/\r?\n|;|,(?=\s*\S)/).map(x=>x.trim()).filter(Boolean);
+const splitIds = s => (String(s||'').match(/\d{5,}/g)||[]);
+const ID_OK = s => /^\d{8}$/.test(String(s||'').trim());
+function parseProjectRows(rows){
+  // columns: 0 titleTh,1 titleEn,2 advName,3 advEmail,4 advPhone,5 studentId,6 studentName,7 studentEmail,8 studentPhone
+  const byT=new Map(); let split=0;
+  for(const r0 of rows){ const r=r0.map(x=>String(x||'').trim()); const t=r[0].replace(/\s+/g,' '); if(!t) continue;
+    if(!byT.has(t)) byT.set(t,{title:t,titleEn:(r[1]||'').replace(/\s*\r?\n\s*/g,' '),advName:r[2],advEmail:r[3],advPhone:r[4],students:[]});
+    const P=byT.get(t); if(!P.titleEn&&r[1]) P.titleEn=r[1].replace(/\s*\r?\n\s*/g,' '); if(!P.advEmail&&r[3]){ P.advName=r[2]; P.advEmail=r[3]; P.advPhone=r[4]; }
+    const ids=splitIds(r[5]);
+    if(ids.length>1){ const ns=splitCell(r[6]).length===ids.length?splitCell(r[6]):String(r[6]||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean), es=splitCell(r[7]), ps=splitCell(r[8]); split++;
+      ids.forEach((id,k)=>P.students.push({sid:id,name:ns[k]||'',email:es[k]||'',phone:ps[k]||'',auto:true})); }
+    else if(r[5]||r[6]||r[7]) P.students.push({sid:(ids[0]||r[5]||'').trim(),name:r[6].replace(/\s*\r?\n\s*/g,' '),email:r[7],phone:r[8]}); }
+  return {projects:[...byT.values()], split};
+}
+function validateProjects(P,br,term,year){
+  const seen=new Map(); let err=0, warn=0;
+  P.forEach((p,pi)=>{ p.issues=[]; p.ex=DB.groups.find(g=>g.branch===br&&Number(g.year)===year&&Number(g.term)===term&&g.title.replace(/\s+/g,' ')===p.title);
+    if(!p.title) { p.issues.push(['e','ไม่มีชื่อโครงงาน']); err++; }
+    if(!p.advEmail){ p.issues.push(['w','ไม่มีอีเมลอาจารย์ที่ปรึกษา']); warn++; }
+    if(!p.students.length){ p.issues.push(['e','ไม่มีรายชื่อนักศึกษา']); err++; }
+    p.students.forEach((s,si)=>{ s.err=[];
+      if(!s.name) s.err.push('ไม่มีชื่อ'); if(!s.sid) s.err.push('ไม่มีรหัส'); else if(!ID_OK(s.sid)) s.err.push('รหัสไม่ใช่ 8 หลัก');
+      if(s.sid){ if(seen.has(s.sid)&&seen.get(s.sid)!==pi) s.err.push('รหัสซ้ำกับโครงงานอื่นในไฟล์'); seen.set(s.sid,pi); }
+      if(/\n|,/.test(s.name)||s.name.length>60) s.err.push('ชื่ออาจมีหลายคนรวมกัน');
+      err+=s.err.length; }); });
+  return {err,warn};
+}
 function uploadGroupsDialog(){
   const ys=yearsList().filter(y=>y.open!==false);
   if(!ys.length){ toast('ไม่มีปีการศึกษาที่เปิดรับข้อมูล — เพิ่มได้ที่หน้าตั้งค่า'); return; }
   const p=periodOf();
-  const m=modal('อัปโหลดข้อมูลโครงงาน',`<p class="small muted" style="margin-top:0">เลือกสาขา ภาคการศึกษา และปีการศึกษาก่อน แล้วเลือกไฟล์ที่ได้รับจากสำนักวิชา ระบบจะจัดกลุ่มตามชื่อโครงงาน (ไทย) และรันรหัสกลุ่มให้</p>
+  const m=modal('อัปโหลดข้อมูลโครงงาน',`<p class="small muted" style="margin-top:0">1) เลือกสาขา ภาค ปีการศึกษา และไฟล์ → 2) ตรวจและแก้ไขข้อมูลในตาราง → 3) กด <b>ยืนยันนำเข้า</b> (ถ้ากดยกเลิก ข้อมูลจะไม่ถูกนำเข้าระบบ)</p>
     <div class="grid g4"><div class="f"><label>สาขา</label><select id="br">${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select></div>
     <div class="f"><label>ภาคการศึกษา</label><select id="tm"><option value="1" ${p.term===1?'selected':''}>1</option><option value="2" ${p.term!==1?'selected':''}>2</option></select></div>
     <div class="f"><label>ปีการศึกษา</label><select id="yr">${ys.map(y=>`<option ${Number(y.year)===p.ay?'selected':''}>${y.year}</option>`).join('')}</select></div><p class="small muted" id="fyh" style="grid-column:1/-1;margin:0"></p></div>
-    <div class="f"><label>ไฟล์ข้อมูลโครงงาน (.xlsx / .csv)</label><input type="file" id="fi" accept=".xlsx,.xls,.csv"></div><div id="res"></div>`,{foot:`<button class="btn" data-ok>นำเข้า</button>`});
+    <div class="f"><label>ไฟล์ข้อมูลโครงงาน (.xlsx / .csv)</label><input type="file" id="fi" accept=".xlsx,.xls,.csv"></div><div id="res"></div>`,{wide:true,foot:`<button class="btn g" data-no>ยกเลิก</button><button class="btn" data-ok>ตรวจข้อมูล</button>`});
   const fyh=()=>{ const t=Number($('#tm',m.el).value), y=Number($('#yr',m.el).value); $('#fyh',m.el).textContent=`ภาค ${t}/${y} อยู่ในปีงบประมาณ ${fyOfTerm(t,y)} (ปีงบ ${fyOfTerm(t,y)} = ภาค ${termsOfFy(fyOfTerm(t,y))})`; };
   $('#tm',m.el).onchange=$('#yr',m.el).onchange=fyh; fyh();
+  $('[data-no]',m.el).onclick=()=>{ m.close(); toast('ยกเลิกแล้ว — ไม่มีข้อมูลถูกนำเข้า'); };
+  let P=null, br, term, year, split=0;
+  const draw=()=>{ const V=validateProjects(P,br,term,year), nSt=sum(P,x=>x.students.length), nNew=P.filter(x=>!x.ex).length;
+    $('#res',m.el).innerHTML=`<div class="note" style="margin-top:0">${BRANCHES[br]} · ภาค ${term}/${year} · <b>${P.length} โครงงาน</b> (ใหม่ ${nNew} · มีอยู่แล้ว ${P.length-nNew}) · <b>นักศึกษา ${nSt} คน</b>${split?`<br><span style="color:var(--o700)">พบ ${split} แถวที่ใส่นักศึกษาหลายคนในช่องเดียว — ระบบแยกเป็นรายคนให้แล้ว (แถวสีส้ม) กรุณาตรวจชื่อให้ตรงกับรหัส</span>`:''}${V.err?`<br><b style="color:var(--bad)">พบข้อผิดพลาด ${V.err} จุด — แก้ไขในตารางก่อนยืนยัน</b>`:'<br><b style="color:var(--ok)">ข้อมูลพร้อมนำเข้า</b>'}</div>
+    ${P.map((x,pi)=>`<div class="card up-card" style="padding:12px 14px"><div class="head-row" style="margin-bottom:6px"><b>${pi+1}. ${x.ex?`<span class="chip warn">มีอยู่แล้ว ${esc(x.ex.code)} — จะอัปเดต และใช้รายชื่อนักศึกษาตามไฟล์นี้</span>`:'<span class="chip ok">กลุ่มใหม่</span>'}</b><button class="btn sm d" data-dp="${pi}">ไม่นำเข้าโครงงานนี้</button></div>
+      ${x.issues.map(([k,t])=>`<div class="small" style="color:${k==='e'?'var(--bad)':'var(--o700)'}">• ${t}</div>`).join('')}
+      <div class="f"><label>ชื่อโครงงาน (ไทย)</label><input type="text" data-pf="${pi}:title" value="${esc(x.title)}"></div>
+      <div class="f"><label>ชื่อโครงงาน (อังกฤษ)</label><input type="text" data-pf="${pi}:titleEn" value="${esc(x.titleEn)}"></div>
+      <div class="grid g3"><div class="f"><label>อาจารย์ที่ปรึกษา</label><input type="text" data-pf="${pi}:advName" value="${esc(x.advName)}"></div><div class="f"><label>อีเมลอาจารย์</label><input type="email" data-pf="${pi}:advEmail" value="${esc(x.advEmail)}"></div><div class="f"><label>เบอร์อาจารย์</label><input type="text" data-pf="${pi}:advPhone" value="${esc(x.advPhone)}"></div></div>
+      <div class="tw"><table class="up-st"><thead><tr><th>#</th><th>รหัสนักศึกษา</th><th>ชื่อ-สกุล</th><th>อีเมล</th><th>เบอร์โทร</th><th></th></tr></thead><tbody>${x.students.map((s,si)=>`<tr class="${s.auto?'auto':''} ${s.err.length?'bad':''}"><td>${si+1}</td><td><input type="text" data-sf="${pi}:${si}:sid" value="${esc(s.sid)}" style="width:110px"></td><td><input type="text" data-sf="${pi}:${si}:name" value="${esc(s.name)}" style="min-width:180px">${s.err.length?`<div class="small" style="color:var(--bad)">${s.err.join(' · ')}</div>`:''}</td><td><input type="email" data-sf="${pi}:${si}:email" value="${esc(s.email)}" placeholder="${esc((s.sid||'รหัส')+'@mail.wu.ac.th')}"></td><td><input type="text" data-sf="${pi}:${si}:phone" value="${esc(s.phone)}" style="width:120px"></td><td><button class="btn sm d" data-ds="${pi}:${si}" aria-label="ลบแถว">ลบ</button></td></tr>`).join('')}</tbody></table></div>
+      <button class="btn sm g" data-as="${pi}" style="margin-top:6px">${icon('plus')}เพิ่มนักศึกษา</button></div>`).join('')||'<div class="empty">ไม่มีโครงงานที่จะนำเข้า</div>'}`;
+    $$('[data-pf]',m.el).forEach(inp=>inp.onchange=()=>{ const [pi,k]=inp.dataset.pf.split(':'); P[pi][k]=inp.value.trim(); draw(); });
+    $$('[data-sf]',m.el).forEach(inp=>inp.onchange=()=>{ const [pi,si,k]=inp.dataset.sf.split(':'); P[pi].students[si][k]=inp.value.trim(); draw(); });
+    $$('[data-ds]',m.el).forEach(b=>b.onclick=()=>{ const [pi,si]=b.dataset.ds.split(':').map(Number); P[pi].students.splice(si,1); draw(); });
+    $$('[data-as]',m.el).forEach(b=>b.onclick=()=>{ P[Number(b.dataset.as)].students.push({sid:'',name:'',email:'',phone:''}); draw(); });
+    $$('[data-dp]',m.el).forEach(b=>b.onclick=()=>{ P.splice(Number(b.dataset.dp),1); draw(); });
+    const ok=$('[data-ok]',m.el); ok.textContent=`ยืนยันนำเข้า (${P.length} โครงงาน · ${nSt} คน)`; ok.disabled=!!V.err||!P.length; ok.onclick=commit;
+  };
   $('[data-ok]',m.el).onclick=async()=>{
-    const br=$('#br',m.el).value, term=Number($('#tm',m.el).value), year=Number($('#yr',m.el).value), fi=$('#fi',m.el);
+    br=$('#br',m.el).value; term=Number($('#tm',m.el).value); year=Number($('#yr',m.el).value); const fi=$('#fi',m.el);
     if(!fi.files[0]){ toast('เลือกไฟล์ก่อน'); return; }
     let rows; try{ rows=await readTable(fi); }catch(err){ toast(err.message); return; } rows.shift();
-    // columns: 0 titleTh,1 titleEn,2 advName,3 advEmail,4 advPhone,5 studentId,6 studentName,7 studentEmail,8 studentPhone
-    const byT=new Map(); for(const r of rows){ const t=(r[0]||'').trim(); if(!t) continue; if(!byT.has(t)) byT.set(t,[]); byT.get(t).push(r.map(x=>(x||'').trim())); }
+    const r=parseProjectRows(rows); P=r.projects; split=r.split;
+    $$('#br,#tm,#yr,#fi',m.el).forEach(x=>x.disabled=true); draw();
+  };
+  const commit=async()=>{
+    const V=validateProjects(P,br,term,year); if(V.err){ draw(); return; }
+    // นับงานทั้งหมดก่อน เพื่อแสดงความคืบหน้า
+    const total=P.length+sum(P,x=>x.students.length)+P.length; let done=0;
+    const root=$('#modal-root'); root.dataset.lock='1';
+    $('.mf',m.el).innerHTML=`<div style="flex:1"><div class="small" id="pgt">กำลังนำเข้า… 0/${total}</div><div class="pgbar"><i id="pgb"></i></div></div>`;
+    $('#res',m.el).querySelectorAll('input,button').forEach(x=>x.disabled=true);
+    const tick=t=>{ done++; const pc=Math.min(100,Math.round(done/total*100)); $('#pgb',m.el).style.width=pc+'%'; $('#pgt',m.el).textContent=`${t} ${done}/${total} (${pc}%)`; };
     const prefix=`${br}-${year}-${term}-`; let seq=Math.max(0,...DB.groups.filter(g=>(g.code||'').startsWith(prefix)).map(g=>Number(g.code.slice(prefix.length))||0));
-    let ng=0, nu=0, upd=0; const codes=[];
-    for(const [title,rs] of byT){ const f=rs[0];
-      let adv=f[3]?DB.users.find(u=>u.email.toLowerCase()===f[3].toLowerCase()):null;
-      if(!adv&&f[3]){ adv={id:uid('u'),name:f[2],role:'advisor',email:f[3],phone:f[4],pw:'0000',mustChange:true,photo:''}; await Store.put('users',adv); nu++; }
-      const members=[];
-      for(const r of rs){ if(!r[5]&&!r[7]) continue; let st=DB.users.find(u=>(r[5]&&u.studentId===r[5])||(r[7]&&u.email.toLowerCase()===r[7].toLowerCase()));
-        if(!st){ st={id:uid('u'),name:r[6],role:'student',studentId:r[5],email:r[7]||(r[5]+'@mail.wu.ac.th'),phone:r[8],pw:'0000',mustChange:true,photo:''}; await Store.put('users',st); nu++; }
-        if(!members.includes(st.id)) members.push(st.id); }
-      const ex=DB.groups.find(g=>g.branch===br&&Number(g.year)===year&&Number(g.term)===term&&g.title===title);
-      if(ex){ ex.members=[...new Set([...ex.members,...members])]; ex.titleEn=f[1]||ex.titleEn; if(adv) ex.advisorId=adv.id; await Store.put('groups',ex); upd++; codes.push(ex.code); continue; }
-      seq++; const code=prefix+String(seq).padStart(2,'0'); codes.push(code);
-      await Store.put('groups',{id:uid('g'),code,branch:br,term,year,title,titleEn:f[1]||'',advisorId:adv?adv.id:'',sciId:'',staffIds:[],members,coordinatorId:members[0]||'',createdAt:nowIso(),createdBy:ME.id}); ng++; }
-    $('#res',m.el).innerHTML=`<div class="note">นำเข้าแล้ว: กลุ่มใหม่ ${ng} กลุ่ม · อัปเดต ${upd} กลุ่ม · ผู้ใช้ใหม่ ${nu} คน (รหัสผ่านเริ่มต้น 0000)<br>รหัสกลุ่ม: ${codes.map(esc).join(', ')||'-'}<br>กลุ่มใหม่จะอยู่ในรายการ "รอผูกนักวิทยาศาสตร์ผู้ดูแล"</div>`;
-    $('[data-ok]',m.el).textContent='ปิด'; $('[data-ok]',m.el).onclick=()=>{ m.close(); rerender(); };
+    let ng=0,nu=0,upd=0,uu=0; const codes=[]; let failed=null;
+    try{
+      for(const x of P){
+        let adv=x.advEmail?DB.users.find(u=>(u.email||'').toLowerCase()===x.advEmail.toLowerCase()):null;
+        if(!adv&&x.advEmail){ adv={id:uid('u'),name:x.advName,role:'advisor',email:x.advEmail,phone:x.advPhone,pw:'0000',mustChange:true,photo:''}; await Store.put('users',adv); nu++; }
+        tick('อาจารย์ที่ปรึกษา');
+        const members=[];
+        for(const s of x.students){ const email=s.email||(s.sid+'@mail.wu.ac.th');
+          let st=DB.users.find(u=>(s.sid&&u.studentId===s.sid)||(s.email&&(u.email||'').toLowerCase()===s.email.toLowerCase()));
+          if(!st){ st={id:uid('u'),name:s.name,role:'student',studentId:s.sid,email,phone:s.phone,pw:'0000',mustChange:true,photo:''}; await Store.put('users',st); nu++; }
+          else if(st.role==='student'&&(st.name!==s.name||(s.phone&&st.phone!==s.phone)||(s.email&&st.email!==s.email))){ Object.assign(st,{name:s.name,phone:s.phone||st.phone,email:s.email||st.email}); await Store.put('users',st); uu++; }
+          if(!members.includes(st.id)) members.push(st.id); tick('นักศึกษา'); }
+        if(x.ex){ Object.assign(x.ex,{title:x.title,titleEn:x.titleEn||x.ex.titleEn,members,advisorId:adv?adv.id:x.ex.advisorId}); if(!members.includes(x.ex.coordinatorId)) x.ex.coordinatorId=members[0]||''; await Store.put('groups',x.ex); upd++; codes.push(x.ex.code); }
+        else { seq++; const code=prefix+String(seq).padStart(2,'0'); codes.push(code);
+          await Store.put('groups',{id:uid('g'),code,branch:br,term,year,title:x.title,titleEn:x.titleEn||'',advisorId:adv?adv.id:'',sciId:'',staffIds:[],members,coordinatorId:members[0]||'',createdAt:nowIso(),createdBy:ME.id}); ng++; }
+        tick('กลุ่มโครงงาน'); }
+    }catch(e){ failed=e.message||String(e); }
+    delete root.dataset.lock;
+    $('#res',m.el).innerHTML=`<div class="note" style="margin-top:0;${failed?'border-color:var(--bad)':''}">${failed?`<b style="color:var(--bad)">นำเข้าไม่สำเร็จบางส่วน: ${esc(failed)}</b> — รายการที่บันทึกไปแล้วยังอยู่ในระบบ ลองอัปโหลดไฟล์เดิมอีกครั้งได้ (ระบบจะจับคู่กลุ่มเดิมให้)<br>`:'<b style="color:var(--ok)">นำเข้าเรียบร้อย</b><br>'}กลุ่มใหม่ ${ng} · อัปเดต ${upd} กลุ่ม · ผู้ใช้ใหม่ ${nu} คน (รหัสผ่านเริ่มต้น 0000) · แก้ไขข้อมูลนักศึกษา ${uu} คน<br>รหัสกลุ่ม: ${codes.map(esc).join(', ')||'-'}<br>กลุ่มใหม่จะอยู่ในรายการ "รอผูกนักวิทยาศาสตร์ผู้ดูแล"</div>`;
+    $('.mf',m.el).innerHTML=`<button class="btn" data-fin>ปิด</button>`; $('[data-fin]',m.el).onclick=()=>{ m.close(); rerender(); };
+  };
+}
+/* แก้ไขรายชื่อนักศึกษาในกลุ่ม: แก้ข้อมูล เพิ่ม หรือนำออกจากกลุ่ม */
+function editMembersDialog(g){
+  let R=g.members.map(id=>{ const u=user(id); return {id,sid:u.studentId||'',name:u.name||'',email:u.email||'',phone:u.phone||'',rm:false}; });
+  const m=modal('แก้ไขรายชื่อนักศึกษา · '+g.code,'<div id="em"></div>',{wide:true,foot:`<button class="btn g" data-no>ยกเลิก</button><button class="btn" data-ok>บันทึก</button>`});
+  const draw=()=>{ const ids=new Map(); R.forEach(r=>{ r.err=[]; if(r.rm) return; if(!r.name) r.err.push('ไม่มีชื่อ'); if(!r.sid) r.err.push('ไม่มีรหัส'); else if(!ID_OK(r.sid)) r.err.push('รหัสไม่ใช่ 8 หลัก'); if(r.sid&&ids.has(r.sid)) r.err.push('รหัสซ้ำ'); ids.set(r.sid,1);
+      const o=r.sid&&DB.users.find(u=>u.studentId===r.sid&&u.id!==r.id); if(o&&r.id) r.err.push('รหัสนี้เป็นของ '+o.name); });
+    $('#em',m.el).innerHTML=`<p class="small muted" style="margin-top:0">${esc(g.title)}<br>แก้ไขในช่องได้เลย · ติ๊ก "นำออก" เพื่อเอานักศึกษาออกจากกลุ่ม (บัญชีผู้ใช้ยังอยู่) · เพิ่มนักศึกษาได้ ถ้ามีรหัสในระบบแล้วจะใช้บัญชีเดิม</p>
+      <div class="tw"><table class="up-st"><thead><tr><th>#</th><th>รหัสนักศึกษา</th><th>ชื่อ-สกุล</th><th>อีเมล</th><th>เบอร์โทร</th><th>นำออก</th></tr></thead><tbody>${R.map((r,i)=>`<tr class="${r.rm?'rm':''} ${r.err.length?'bad':''}"><td>${i+1}</td><td><input type="text" data-f="${i}:sid" value="${esc(r.sid)}" style="width:110px"></td><td><input type="text" data-f="${i}:name" value="${esc(r.name)}" style="min-width:180px">${r.err.length?`<div class="small" style="color:var(--bad)">${r.err.map(esc).join(' · ')}</div>`:''}</td><td><input type="email" data-f="${i}:email" value="${esc(r.email)}"></td><td><input type="text" data-f="${i}:phone" value="${esc(r.phone)}" style="width:120px"></td><td style="text-align:center"><input type="checkbox" data-rm="${i}" ${r.rm?'checked':''} aria-label="นำออกจากกลุ่ม"></td></tr>`).join('')}</tbody></table></div>
+      <button class="btn sm g" id="emadd" style="margin-top:6px">${icon('plus')}เพิ่มนักศึกษา</button><div id="emp"></div>`;
+    $$('[data-f]',m.el).forEach(inp=>inp.onchange=()=>{ const [i,k]=inp.dataset.f.split(':'); R[i][k]=inp.value.trim(); draw(); });
+    $$('[data-rm]',m.el).forEach(c=>c.onchange=()=>{ R[c.dataset.rm].rm=c.checked; draw(); });
+    $('#emadd',m.el).onclick=()=>{ R.push({id:'',sid:'',name:'',email:'',phone:'',rm:false}); draw(); };
+    $('[data-ok]',m.el).disabled=R.some(r=>!r.rm&&r.err.length)||!R.some(r=>!r.rm);
+  };
+  draw();
+  $('[data-no]',m.el).onclick=()=>m.close();
+  $('[data-ok]',m.el).onclick=async()=>{
+    const keep=R.filter(r=>!r.rm); const total=keep.length+1; let done=0; const root=$('#modal-root'); root.dataset.lock='1';
+    $('.mf',m.el).innerHTML=`<div style="flex:1"><div class="small" id="pgt">กำลังบันทึก… 0/${total}</div><div class="pgbar"><i id="pgb"></i></div></div>`;
+    const tick=()=>{ done++; const pc=Math.round(done/total*100); $('#pgb',m.el).style.width=pc+'%'; $('#pgt',m.el).textContent=`กำลังบันทึก… ${done}/${total} (${pc}%)`; };
+    try{ const members=[];
+      for(const r of keep){ let u=r.id?user(r.id):DB.users.find(x=>x.studentId===r.sid);
+        if(!u||!u.id){ u={id:uid('u'),name:r.name,role:'student',studentId:r.sid,email:r.email||(r.sid+'@mail.wu.ac.th'),phone:r.phone,pw:'0000',mustChange:true,photo:''}; await Store.put('users',u); }
+        else if(u.name!==r.name||u.studentId!==r.sid||(u.email||'')!==r.email||(u.phone||'')!==r.phone){ Object.assign(u,{name:r.name,studentId:r.sid,email:r.email||u.email,phone:r.phone}); await Store.put('users',u); }
+        members.push(u.id); tick(); }
+      const removed=g.members.filter(id=>!members.includes(id));
+      g.members=members; if(!members.includes(g.coordinatorId)) g.coordinatorId=members[0]||''; g.history=(g.history||[]).concat([{at:nowIso(),by:ME.id,a:`แก้ไขรายชื่อนักศึกษา: ${members.length} คน${removed.length?` · นำออก ${removed.map(uname).join(', ')}`:''}`}]);
+      await Store.put('groups',g); tick(); delete root.dataset.lock; m.close(); toast('บันทึกรายชื่อแล้ว'); rerender();
+    }catch(e){ delete root.dataset.lock; toast('บันทึกไม่สำเร็จ: '+(e.message||e)); $('.mf',m.el).innerHTML=`<button class="btn" data-fin>ปิด</button>`; $('[data-fin]',m.el).onclick=()=>{ m.close(); rerender(); }; }
   };
 }
 function groupView(el,g){
   if(!g){ el.innerHTML='<div class="empty">ไม่พบกลุ่ม</div>'; return; }
   const canEdit=myRole()==='admin'||(myRole()==='sci'&&(g.sciId===ME.id||(!g.sciId&&userBranches(ME).includes(g.branch))));
   el.innerHTML=`<a href="#/groups" class="small">← กลุ่มโครงงาน</a>${g.titleEn?`<p class="small muted" style="margin:4px 0 0">${esc(g.titleEn)}</p>`:''}${isStaffRole(myRole())?'':budgetCard(g)}
-  <div class="grid g2"><div class="card"><div class="head-row"><h2 style="margin:0">สมาชิก (${g.members.length} คน)</h2></div><div class="tw"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>ติดต่อ</th></tr></thead><tbody>${g.members.map(id=>{const u=user(id);return `<tr><td>${esc(u.studentId||'')}</td><td>${esc(u.name)}</td><td class="small">${esc(u.email)}<br>${esc(u.phone||'')}${(u.trainings||[]).length?`<div style="margin-top:4px">${u.trainings.map(t=>`<span class="chip ok" title="ผ่านการอบรม ${thDate(t.date)}">${esc(t.instrument)}</span>`).join(' ')}</div>`:''}</td></tr>`;}).join('')}</tbody></table></div></div>
+  <div class="grid g2"><div class="card"><div class="head-row"><h2 style="margin:0">สมาชิก (${g.members.length} คน)</h2>${canEdit?`<button class="btn sm g" id="em">แก้ไขรายชื่อนักศึกษา</button>`:''}</div><div class="tw"><table><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>ติดต่อ</th></tr></thead><tbody>${g.members.map(id=>{const u=user(id);return `<tr><td>${esc(u.studentId||'')}</td><td>${esc(u.name)}</td><td class="small">${esc(u.email)}<br>${esc(u.phone||'')}${(u.trainings||[]).length?`<div style="margin-top:4px">${u.trainings.map(t=>`<span class="chip ok" title="ผ่านการอบรม ${thDate(t.date)}">${esc(t.instrument)}</span>`).join(' ')}</div>`:''}</td></tr>`;}).join('')}</tbody></table></div></div>
   <div class="card"><h2>ผู้ดูแล</h2><p>อาจารย์ที่ปรึกษา: <b>${esc(uname(g.advisorId))}</b> <span class="small muted">${esc(user(g.advisorId).email||'')} ${esc(user(g.advisorId).phone||'')}</span><br>นักวิทยาศาสตร์ผู้ดูแล: ${g.sciId?`<b>${esc(uname(g.sciId))}</b>`:'<span class="chip warn">ยังไม่ผูก</span>'}<br>พนักงานที่ตรวจรับคืน: ${(g.staffIds||[]).map(uname).map(esc).join(', ')||'-'}</p>
   ${canEdit?`<div class="row"><button class="btn o" id="bd">${g.sciId?'เปลี่ยนนักวิทย์/พนักงาน':'ผูกนักวิทย์'}</button><button class="btn g" id="eg">แก้ไขข้อมูลกลุ่ม</button></div>`:''}</div></div>`;
   if(!canEdit) return;
   $('#bd').onclick=()=>bindDialog(g);
+  $('#em').onclick=()=>editMembersDialog(g);
   $('#eg').onclick=()=>{
     const advs=DB.users.filter(u=>u.role==='advisor'); const isAdmin=myRole()==='admin';
     const m=modal('แก้ไขข้อมูลกลุ่ม',`<div class="grid g2"><div class="f"><label>รหัสกลุ่ม</label><input id="c" type="text" value="${esc(g.code)}" ${isAdmin?'':'disabled'}></div><div class="f"><label>สาขา</label><select id="b" ${isAdmin?'':'disabled'}>${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}" ${k===g.branch?'selected':''}>${t}</option>`).join('')}</select></div><div class="f"><label>ภาคการศึกษา</label><select id="tm" ${isAdmin?'':'disabled'}><option ${g.term==1?'selected':''}>1</option><option ${g.term==2?'selected':''}>2</option></select></div><div class="f"><label>ปีการศึกษา</label><select id="yr" ${isAdmin?'':'disabled'}>${yearsList().map(y=>`<option ${Number(y.year)===Number(g.year)?'selected':''}>${y.year}</option>`).join('')}</select></div></div>

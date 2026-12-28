@@ -232,3 +232,12 @@ tr.editing td{background:#fff3e0}
 .ret-banner>div:first-child{font-size:22px;color:var(--o600)}.ret-banner>div:nth-child(2){flex:1}
 @media(max-width:900px){.ret-split{grid-template-columns:1fr}.ret-split .rcart{position:static}}
 .stat .l svg,h2>svg,.ret-banner svg,.chip svg{width:1.1em;height:1.1em;stroke:currentColor;vertical-align:-.15em}
+
+/* v0.8.7 upload preview */
+.pgbar{height:10px;background:var(--p100);border-radius:6px;overflow:hidden;margin-top:6px}
+.pgbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--p600),var(--o600));transition:width .25s}
+.up-card{margin-bottom:12px}
+.up-st input{width:100%;min-width:120px;padding:6px 8px}
+.up-st tr.auto td{background:#fff3e6}
+.up-st tr.bad td{background:#fdecec}
+.up-st tr.rm td{opacity:.45;text-decoration:line-through}
