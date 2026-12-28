@@ -271,8 +271,8 @@ function brFilterBar(){ const bs=myBranches(), c=curBr(), gs=myGroups().filter(g
 function myGroups(){
   if(!ME) return [];
   if(['admin','exec','head'].includes(myRole())) return DB.groups;
-  if(myRole()==='sci') return DB.groups.filter(g=>g.sciId===ME.id);
-  if(isStaffRole(myRole())) return DB.groups.filter(g=>(g.staffIds||[]).includes(ME.id));
+  // นักวิทย์/พนักงาน: เห็นกลุ่มที่เป็นผู้ดูแลหรือได้รับมอบหมาย ไม่ว่าจะสลับอยู่ในบทบาทใด
+  if(myRole()==='sci'||isStaffRole(myRole())) return DB.groups.filter(g=>g.sciId===ME.id||(g.staffIds||[]).includes(ME.id));
   if(myRole()==='advisor') return DB.groups.filter(g=>g.advisorId===ME.id);
   return DB.groups.filter(g=>g.members.includes(ME.id));
 }
