@@ -43,9 +43,12 @@ function analyzeReceipt(raw){
   return {R, val};
 }
 async function receiptToCanvas(file){
-  if(file.type==='application/pdf'){ const pj=await loadPdfJs(); const doc=await pj.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise; const pg=await doc.getPage(1); const vp=pg.getViewport({scale:2.2}); const cv=document.createElement('canvas'); cv.width=vp.width; cv.height=vp.height; await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise; return cv; }
-  if(!/^image\//.test(file.type)) throw new Error('รองรับรูปภาพหรือ PDF');
-  const url=URL.createObjectURL(file); try{ const img=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error('เปิดรูปไม่ได้')); i.src=url; });
+  const nm=String(file.name||'').toLowerCase(), isPdf=file.type==='application/pdf'||/\.pdf$/.test(nm);
+  if(isPdf){ const pj=await loadPdfJs(); const doc=await pj.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise; const pg=await doc.getPage(1); const vp=pg.getViewport({scale:2.2}); const cv=document.createElement('canvas'); cv.width=vp.width; cv.height=vp.height; await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise; return cv; }
+  if(file.type&&!/^image\//.test(file.type)&&!/\.(jpe?g|png|webp|heic|heif|gif|bmp)$/.test(nm)) throw new Error('รองรับเฉพาะไฟล์รูปภาพหรือ PDF');
+  let img=null; const url=URL.createObjectURL(file);
+  try{ try{ img=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=url; }); }
+    catch(e){ try{ img=await createImageBitmap(file); }catch(e2){ throw new Error(/heic|heif/.test(nm+file.type)?'เครื่องนี้เปิดรูปแบบ HEIC ไม่ได้ — ใช้ปุ่ม "ถ่ายรูปใบเสร็จ" หรือแคปหน้าจอรูปแล้วเลือกภาพแคปแทน':'เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่นหรือถ่ายใหม่'); } }
     const k=Math.min(2, 2400/Math.max(img.width,img.height)), cv=document.createElement('canvas'); cv.width=Math.round(img.width*k); cv.height=Math.round(img.height*k);
     const x=cv.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,cv.width,cv.height); x.drawImage(img,0,0,cv.width,cv.height); return cv; } finally{ URL.revokeObjectURL(url); }
 }
@@ -59,7 +62,7 @@ function cleanForOcr(src){ const cv=document.createElement('canvas'); cv.width=s
 function receiptChecker(onUse){
   let state=null, worker=null, previewUrl='', stream=null;
   const m=modal('ตรวจใบเสร็จว่าสมบูรณ์หรือไม่',`<p class="small muted" style="margin-top:0">ถ่ายรูปหรือเลือกไฟล์ใบเสร็จ ระบบอ่านข้อความ<b>ในเครื่องนี้</b>แล้วเทียบกับเกณฑ์ใบเสร็จที่สมบูรณ์ 10 ข้อ · <b>รูปไม่ถูกอัปโหลดหรือบันทึกในแอป</b> ปิดหน้าต่างแล้วรูปจะหายไป</p>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn o" id="rc-cambtn">📷 ถ่ายรูปใบเสร็จ</button><input type="file" accept="image/*" capture="environment" id="rc-cam" class="rc-hid"><label class="btn g" style="cursor:pointer">${icon('up')}เลือกไฟล์ (รูป/PDF)<input type="file" accept="image/*,application/pdf" id="rc-file" class="rc-hid"></label></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn o" id="rc-cambtn">📷 ถ่ายรูปใบเสร็จ</button><input type="file" accept="image/*" capture="environment" id="rc-cam" class="rc-hid"><button type="button" class="btn g" id="rc-filebtn">${icon('up')}เลือกไฟล์ (รูป/PDF)</button><input type="file" accept="image/*,.heic,.heif,application/pdf,.pdf" id="rc-file" class="rc-hid"></div>
     <div id="rc-body" style="margin-top:12px"></div>`,{wide:true,foot:`<button class="btn g" data-no>ปิด</button>`});
   const stopCam=()=>{ if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } };
   const cleanup=()=>{ stopCam(); if(previewUrl){ URL.revokeObjectURL(previewUrl); previewUrl=''; } if(worker){ try{ worker.terminate(); }catch(e){} worker=null; } state=null; };
@@ -111,5 +114,6 @@ function receiptChecker(onUse){
     $('#rc-cancel',m.el).onclick=()=>{ stopCam(); body.innerHTML=''; };
     $('#rc-shot',m.el).onclick=()=>{ if(!v.videoWidth) return; const k=Math.min(1,2400/Math.max(v.videoWidth,v.videoHeight)); const cv=document.createElement('canvas'); cv.width=Math.round(v.videoWidth*k); cv.height=Math.round(v.videoHeight*k); cv.getContext('2d').drawImage(v,0,0,cv.width,cv.height); stopCam(); run(cv); };
   };
+  $('#rc-filebtn',m.el).onclick=()=>$('#rc-file',m.el).click();
   $('#rc-file',m.el).onchange=e=>{ run(e.target.files[0]); e.target.value=''; };
 }
