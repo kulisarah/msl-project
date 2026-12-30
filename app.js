@@ -854,7 +854,7 @@ function claimView(el,c){
   ${c.backfill?`<div class="note" style="margin-top:0"><b>บันทึกการเบิกย้อนหลัง</b> — เบิกก่อนเริ่มใช้ระบบ บันทึกโดย ${esc(uname(c.backfillBy))} · ไม่มีเอกสารในระบบ${c.backfillNote?'<br>หมายเหตุ: '+esc(c.backfillNote):''}${sci?`<div class="row" style="margin-top:8px"><button class="btn sm g" data-bfe>แก้ไขบันทึกย้อนหลัง</button><button class="btn sm d" data-bfd>ลบ</button></div>`:''}</div>`:''}
   ${c.backfill?'':(()=>{ const canDoc=owner||myRole()==='admin'; const sciN=uname(g.sciId), hasCert=c.lines.some(l=>l.docType==='cert');
     const docs=canDoc?[['cover','ใบปะหน้า (ใบสรุปขอเบิก)',`ให้<b>อาจารย์ที่ปรึกษาลงนาม</b> · ระบบใส่ชื่อนักวิทยาศาสตร์ผู้ดูแล (${esc(sciN)}) ไว้ในช่องนักวิทยาศาสตร์ให้แล้ว`],
-      ['p7',`แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว${typeof p7Late==='function'&&p7Late(c)?' · <b style="color:var(--o700)">มีข้อความขออนุมัติตรวจรับเกิน 5 วันทำการ (ผู้ดูแลโครงงานลงนาม)</b>':''}`,`ให้<b>อาจารย์ที่ปรึกษาลงนามในช่อง "ประธานกรรมการ" เท่านั้น</b> · ระบบใส่ชื่อ ${esc(sciN)} ไว้ในช่องผู้ซื้อ/จ้างให้แล้ว`],
+      ['p7',`แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว${g.torCommittee?'':' · <b style="color:var(--bad)">ยังไม่มีชื่อกรรมการ — สร้าง TOR ของกลุ่มนี้ก่อน</b>'}${typeof p7Late==='function'&&p7Late(c)?' · <b style="color:var(--o700)">มีข้อความขออนุมัติตรวจรับเกิน 5 วันทำการ (ผู้ดูแลโครงงานลงนาม)</b>':''}`,`ให้<b>อาจารย์ที่ปรึกษาลงนามในช่อง "ประธานกรรมการ" เท่านั้น</b> · ระบบใส่ชื่อ ${esc(sciN)} ไว้ในช่องผู้ซื้อ/จ้างให้แล้ว`],
       ...(hasCert?[['cert','ใบรับรองแทนใบเสร็จ (เติมรายการแล้ว)',`ให้<b>ผู้ยื่นเบิก (${esc(uname(c.claimantId))}) ลงนาม</b>`]]:[])]:[];
     const just=(()=>{ try{ return sessionStorage.getItem('msl_justsub')===c.id; }catch(e){ return false; } })();
     return `<div class="card" ${just?'style="border-color:var(--ok)"':''}><h2>${just?'ส่งคำขอเบิกแล้ว — ดาวน์โหลดเอกสารที่เกี่ยวข้อง':'เอกสาร'}</h2>
@@ -910,11 +910,12 @@ PAGES.groups = (el,args) => {
   const gs=myGroupsF().filter(g=>g.sciId||isAdmin||['exec','head'].includes(r));
   const pending=DB.groups.filter(g=>!g.sciId && brOk(g.branch) && (isAdmin || (r==='sci' && userBranches(ME).includes(g.branch))));
   const card=g=>{const b=budget(g);return `<div class="item click" data-go="${g.id}"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div>${g.titleEn?`<div class="m">${esc(g.titleEn)}</div>`:''}<div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year} (ปีงบ ${fyOfTerm(g.term,g.year)})${yearOpen(g.year)?'':' <span class="chip">ปิดรับข้อมูลแล้ว</span>'} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))} · ${g.sciId?'นักวิทย์ '+esc(uname(g.sciId)):'<span class="chip warn">ยังไม่ผูกนักวิทย์</span>'}</div></div>${isStaffRole(myRole())?'':`<div class="right"><div class="small muted">คงเหลือ</div><div class="num" style="font-weight:700;color:${b.left<0?'var(--bad)':'var(--ok)'}">${money(b.left)}</div></div>`}</div>`;};
-  el.innerHTML=`<div class="head-row"><div><h1>กลุ่มโครงงาน</h1><p class="sub">${gs.length} กลุ่ม</p></div>${isAdmin?`<div class="row"><button class="btn g" id="tpl">${icon('dl')}เทมเพลตข้อมูลโครงงาน (Excel)</button><button class="btn" id="upb">${icon('up')}อัปโหลดข้อมูลโครงงาน</button></div>`:''}</div>
+  el.innerHTML=`<div class="head-row"><div><h1>กลุ่มโครงงาน</h1><p class="sub">${gs.length} กลุ่ม</p></div>${['sci','admin','head'].includes(r)?`<button class="btn o" id="torb">${icon('dl')}สร้าง TOR</button>`:''}${isAdmin?`<div class="row"><button class="btn g" id="tpl">${icon('dl')}เทมเพลตข้อมูลโครงงาน (Excel)</button><button class="btn" id="upb">${icon('up')}อัปโหลดข้อมูลโครงงาน</button></div>`:''}</div>
   ${pending.length?`<div class="card" style="border-color:var(--o300)"><h2>รอผูกนักวิทยาศาสตร์ผู้ดูแล (${pending.length})</h2><p class="small muted" style="margin-top:-6px">ตรวจข้อมูลกลุ่ม แล้วเลือกนักวิทยาศาสตร์และพนักงานที่ดูแล</p><div class="items">${pending.map(g=>`<div class="item"><div><div class="t">${esc(g.code)} · ${esc(g.title)}</div>${g.titleEn?`<div class="m">${esc(g.titleEn)}</div>`:''}<div class="m">${esc(BRANCHES[g.branch])} · ภาค ${g.term}/${g.year} · ${g.members.length} คน · อ.${esc(uname(g.advisorId))}</div></div><div class="row"><a class="btn sm g" href="#/groups/${g.id}">ดูข้อมูล</a><button class="btn sm o" data-bind="${g.id}">ผูกนักวิทย์</button></div></div>`).join('')}</div></div>`:''}
   ${gs.length?`<div class="items">${gs.map(card).join('')}</div>`:(pending.length?'':'<div class="empty">ยังไม่มีกลุ่ม</div>')}`;
   $$('[data-go]').forEach(d=>d.onclick=()=>location.hash='#/groups/'+d.dataset.go);
   $$('[data-bind]').forEach(b=>b.onclick=()=>bindDialog(group(b.dataset.bind)));
+  const tb=$('#torb'); if(tb) tb.onclick=()=>torDialog();
   if(!isAdmin) return;
   $('#tpl').onclick=()=>{ const a=document.createElement('a'); a.href='forms/template-groups.xlsx'; a.download='MSL-เทมเพลต-ข้อมูลโครงงาน.xlsx'; document.body.appendChild(a); a.click(); a.remove(); };
   $('#upb').onclick=()=>uploadGroupsDialog();
@@ -1165,12 +1166,6 @@ PAGES.mail = el => {
 };
 
 /* ---------- pages: settings ---------- */
-function myP7Row(r){ return `<tr><td><select data-k="br"><option value="all" ${r.branch==='all'?'selected':''}>ทุกสาขาที่ดูแล</option>${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}" ${r.branch===k?'selected':''}>${esc(t)}</option>`).join('')}</select></td>
-  <td><input type="text" data-k="r" value="${esc(r.right||'')}" placeholder="เช่น นางสาว…"></td><td><input type="text" data-k="b" value="${esc(r.below||'')}" placeholder="เช่น นาย…"></td><td><button class="btn sm d" data-myp7del>ลบ</button></td></tr>`; }
-function p7cRow(r,i){ const scis=DB.users.filter(u=>rolesOf(u).includes('sci')).sort((a,b)=>a.name.localeCompare(b.name,'th'));
-  return `<tr><td><select data-k="sci"><option value="">— เลือก —</option>${scis.map(u=>`<option value="${u.id}" ${u.id===r.sciId?'selected':''}>${esc(u.name)}</option>`).join('')}</select></td>
-    <td><select data-k="br"><option value="all" ${r.branch==='all'?'selected':''}>ทุกสาขา</option>${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}" ${r.branch===k?'selected':''}>${esc(t)}</option>`).join('')}</select></td>
-    <td><input type="text" data-k="r" value="${esc(r.right||'')}" placeholder="เช่น นางสาว…"></td><td><input type="text" data-k="b" value="${esc(r.below||'')}" placeholder="เช่น นาย…"></td><td><button class="btn sm d" data-p7cdel>ลบ</button></td></tr>`; }
 PAGES.settings = el => {
   const S=JSON.parse(JSON.stringify(DB.settings));
   el.innerHTML=`<h1>ตั้งค่าระบบ</h1><p class="sub">เฉพาะผู้ดูแลระบบ</p>
@@ -1183,18 +1178,12 @@ PAGES.settings = el => {
   <div class="card"><h2>หมวดค่าใช้จ่าย</h2><p class="small muted" style="margin-top:-6px">หนึ่งบรรทัดต่อหนึ่งหมวด เรียงตามลำดับที่จะแสดงในใบปะหน้า</p><textarea id="cats" rows="10">${esc(S.categories.join('\n'))}</textarea></div>
   <div class="card"><h2>เช็กลิสต์หลักฐาน</h2><textarea id="chk" rows="6">${esc(S.checklist.join('\n'))}</textarea></div>
   <div class="card"><h2>แบบ พ.7 ต้นฉบับ</h2><p class="small muted" style="margin-top:-6px">ระบบพิมพ์ยอดเงินทับบนไฟล์ต้นฉบับ ถ้าเปลี่ยนไฟล์เป็นฉบับใหม่ ให้ทดลองดาวน์โหลดจากหน้าคำขอเบิกเพื่อตรวจว่าตัวเลขลงตรงเส้นประ</p>${Object.keys(BRANCHES).map(b=>`<div class="row" style="margin-bottom:8px"><b style="width:60px">${b==='RX'?'Rx':b}</b><a class="btn sm g" href="${esc(S.forms['p7_'+b])}" target="_blank" rel="noopener">ดูไฟล์ปัจจุบัน</a><label class="btn sm g" style="margin:0">เปลี่ยนไฟล์ (PDF)<input type="file" accept="application/pdf" data-p7="${b}" hidden></label></div>`).join('')}</div>
-  <div class="card"><h2>กรรมการตรวจรับในแบบ พ.7 (กำหนดแทนนักวิทย์)</h2><p class="small muted" style="margin-top:-6px">นักวิทย์ตั้งกรรมการของตัวเองได้ที่หน้าโปรไฟล์ ซึ่งจะใช้ก่อนเสมอ · ตารางนี้ใช้เมื่อนักวิทย์ยังไม่ได้ตั้งเอง</p>
-    <div class="tw"><table class="up-st"><thead><tr><th>นักวิทย์ผู้ดูแลกลุ่ม</th><th>สาขา</th><th>กรรมการ (ช่องขวาของประธาน)</th><th>กรรมการ (ช่องใต้ประธาน)</th><th></th></tr></thead><tbody id="p7c">${(S.p7Committee||[]).map((r,i)=>p7cRow(r,i)).join('')}</tbody></table></div>
-    <button class="btn sm g" id="p7cadd" style="margin-top:8px">${icon('plus')}เพิ่มชุดกรรมการ</button></div>
   <button class="btn" id="save">บันทึกการตั้งค่า</button>`;
   S.years=S.years||[]; S.p7Committee=S.p7Committee||[];
-  const p7cBind=()=>{ $$('[data-p7cdel]').forEach(b=>b.onclick=()=>{ b.closest('tr').remove(); }); };
-  $('#p7cadd').onclick=()=>{ $('#p7c').insertAdjacentHTML('beforeend',p7cRow({sciId:'',branch:'ATM',right:'',below:''},Date.now())); p7cBind(); }; p7cBind();
   $$('[data-yo]').forEach(c=>c.onchange=()=>{ const y=S.years.find(v=>String(v.year)===c.dataset.yo); y.open=c.checked; });
   $('#addy').onclick=async()=>{ const y=Number($('#ny').value); if(!(y>2500&&y<2700)){ toast('ใส่ปีการศึกษาแบบ พ.ศ. เช่น 2570'); return; } if(S.years.some(v=>Number(v.year)===y)){ toast('มีปีนี้แล้ว'); return; } S.years.push({year:y,open:true}); DB.settings.years=S.years; await Store.setSettings(Object.assign({},DB.settings,{years:S.years})); toast('เพิ่มปีการศึกษา '+y+' แล้ว'); rerender(); };
   $$('[data-p7]').forEach(i=>i.onchange=async()=>{ if(i.files[0].size>3e6){toast('ไฟล์ใหญ่เกิน 3 MB');return;} S.forms['p7_'+i.dataset.p7]=await readFile(i,false); toast('เลือกไฟล์แล้ว — กดบันทึกการตั้งค่า'); });
   $('#save').onclick=async()=>{ Object.keys(BRANCHES).forEach(k=>{ S.courses[k]={name:$(`[data-cn="${k}"]`).value.trim().replace(/^วิชา\s*/,''),code:$(`[data-cc="${k}"]`).value.trim()}; S.termCount=S.termCount||{}; S.termCount[k]=Number($(`[data-tc="${k}"]`).value)||1; });
-    S.p7Committee=$$('#p7c tr').map(tr=>({sciId:$('[data-k="sci"]',tr).value, branch:$('[data-k="br"]',tr).value, right:$('[data-k="r"]',tr).value.trim(), below:$('[data-k="b"]',tr).value.trim()})).filter(r=>r.sciId&&(r.right||r.below));
     S.bookingUrl=$('#burl').value.trim(); S.budgetPerStudent=Number($('#bud').value)||0; S.reminderDays=Number($('#rem').value)||7; S.categories=$('#cats').value.split('\n').map(x=>x.trim()).filter(Boolean); S.checklist=$('#chk').value.split('\n').map(x=>x.trim()).filter(Boolean);
     await Store.setSettings(S); toast('บันทึกการตั้งค่าแล้ว'); rerender(); };
 };
@@ -1251,16 +1240,9 @@ PAGES.profile = el => {
   :`<div class="card"><div class="row" style="align-items:flex-start;gap:20px">${avatar(ME,'lg')}<div style="flex:1;min-width:240px">${info}</div></div></div>`}
   ${(ME.trainings||[]).length?`<div class="card"><h2>การอบรมการใช้เครื่องมือ</h2><div class="items">${ME.trainings.map(t=>`<div class="item"><div><div class="t">${esc(t.instrument)}</div><div class="m">ผ่านการอบรมเมื่อ ${thDate(t.date)} · ผู้สอน ${esc(uname(t.sciId))}${t.selfUse?' · <b style="color:var(--ok)">อนุญาตให้ใช้งานด้วยตนเองได้</b>':''}</div></div></div>`).join('')}</div></div>`:''}
   ${pushCard()}
-  ${rolesOf(ME).includes('sci')?`<div class="card"><h2>กรรมการตรวจรับในแบบ พ.7 ของฉัน</h2><p class="small muted" style="margin-top:-6px">ระบบพิมพ์ชื่อกรรมการในวงเล็บบน พ.7 ของกลุ่มที่คุณดูแล (ช่องประธานกรรมการเว้นให้อาจารย์ที่ปรึกษา) · ตั้งแยกตามสาขาได้ แก้ไขได้ตลอด</p>
-    <div class="tw"><table class="up-st"><thead><tr><th>สาขา</th><th>กรรมการ (ช่องขวาของประธาน)</th><th>กรรมการ (ช่องใต้ประธาน)</th><th></th></tr></thead><tbody id="myp7">${(ME.p7Committee||[]).map(r=>myP7Row(r)).join('')}</tbody></table></div>
-    <div class="row" style="margin-top:8px"><button class="btn sm g" id="myp7add">${icon('plus')}เพิ่มชุดกรรมการ</button><button class="btn sm" id="myp7save">${icon('check')}บันทึกกรรมการ</button></div></div>`:''}
   <div class="card"><h2>เปลี่ยนรหัสผ่าน</h2><div class="grid g2"><div class="f"><label>รหัสผ่านใหม่</label><input id="p1" type="password" autocomplete="new-password"></div><div class="f"><label>ยืนยัน</label><input id="p2" type="password" autocomplete="new-password"></div></div><button class="btn g" id="cp">เปลี่ยนรหัสผ่าน</button></div>`;
   if(last&&!last.seen&&!pend){ last.seen=true; Store.put('profileReqs',last); }
   const eb=$('#edit'); if(eb) eb.onclick=()=>{ PAGES.profile._edit=true; rerender(); }; bindPush(el);
-  const pbind=()=>$$('[data-myp7del]').forEach(b=>b.onclick=()=>b.closest('tr').remove()); pbind();
-  const pa=$('#myp7add'); if(pa) pa.onclick=()=>{ $('#myp7').insertAdjacentHTML('beforeend',myP7Row({branch:'all',right:'',below:''})); pbind(); };
-  const ps=$('#myp7save'); if(ps) ps.onclick=async()=>{ const rows=$$('#myp7 tr').map(tr=>({branch:$('[data-k="br"]',tr).value, right:$('[data-k="r"]',tr).value.trim(), below:$('[data-k="b"]',tr).value.trim()})).filter(r=>r.right||r.below);
-    const u=JSON.parse(JSON.stringify(ME)); u.p7Committee=rows; await Store.put('users',u); ME=DB.users.find(x=>x.id===u.id)||u; toast('บันทึกกรรมการแล้ว — ใช้กับ พ.7 ที่สร้างจากนี้'); rerender(); };
   if(edit){
     const showPh=()=>{ $('#phv').innerHTML=avatar(Object.assign({},ME,{photo}),'lg'); };
     $('#ph').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; if(!/^image\//.test(f.type)){ toast('เลือกไฟล์รูปภาพ'); return; }

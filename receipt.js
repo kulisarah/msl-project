@@ -64,7 +64,7 @@ function analyzeReceipt(raw){
   /* ตัวอักษรต้องตรงกับยอดเงิน */
   const wm=nflat.match(/((?:หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|สิบ|ยี่|ร้อย|พัน|หมื่น|แสน|ล้าน|เอ็ด)[ก-๙]{0,60}?บาท(?:ถ้วน|ตรง|[ก-๙]{0,30}?สตางค์)?)/);
   if(wm) val.wordsText=wm[1];
-  if(val.amount&&val.wordsText){ const want=bahtText(val.amount), got=val.wordsText.replace(/ตรง$/,'ถ้วน'); val.wordsWant=want; val.wordsOk=lev(got,want)===0; if(!val.wordsOk&&lev(got,want)<=4) val.typos.push(`ตัวอักษร "${val.wordsText}" ควรเป็น "${want}"`); }
+  if(val.amount&&val.wordsText){ const want=rcBahtText(val.amount), got=val.wordsText.replace(/ตรง$/,'ถ้วน'); val.wordsWant=want; val.wordsOk=lev(got,want)===0; if(!val.wordsOk&&lev(got,want)<=4) val.typos.push(`ตัวอักษร "${val.wordsText}" ควรเป็น "${want}"`); }
   R.kind=/ใบเสร็จรับเงิน|ใบกำกับภาษี|receipt|tax\s*invoice/i.test(t) ? 'receipt' : /บิลเงินสด|ใบส่งของ/.test(t) ? 'cashbill' : '';
   return {R, val};
 }
@@ -94,7 +94,7 @@ function buyerNote(v){
 }
 const PROVINCES='กรุงเทพมหานคร กระบี่ กาญจนบุรี กาฬสินธุ์ กำแพงเพชร ขอนแก่น จันทบุรี ฉะเชิงเทรา ชลบุรี ชัยนาท ชัยภูมิ ชุมพร เชียงราย เชียงใหม่ ตรัง ตราด ตาก นครนายก นครปฐม นครพนม นครราชสีมา นครศรีธรรมราช นครสวรรค์ นนทบุรี นราธิวาส น่าน บึงกาฬ บุรีรัมย์ ปทุมธานี ประจวบคีรีขันธ์ ปราจีนบุรี ปัตตานี พระนครศรีอยุธยา พะเยา พังงา พัทลุง พิจิตร พิษณุโลก เพชรบุรี เพชรบูรณ์ แพร่ ภูเก็ต มหาสารคาม มุกดาหาร แม่ฮ่องสอน ยโสธร ยะลา ร้อยเอ็ด ระนอง ระยอง ราชบุรี ลพบุรี ลำปาง ลำพูน เลย ศรีสะเกษ สกลนคร สงขลา สตูล สมุทรปราการ สมุทรสงคราม สมุทรสาคร สระแก้ว สระบุรี สิงห์บุรี สุโขทัย สุพรรณบุรี สุราษฎร์ธานี สุรินทร์ หนองคาย หนองบัวลำภู อ่างทอง อำนาจเจริญ อุดรธานี อุตรดิตถ์ อุทัยธานี อุบลราชธานี'.split(' ');
 /* แปลงตัวเลขเป็นคำอ่านบาท เช่น 3150 → สามพันหนึ่งร้อยห้าสิบบาทถ้วน */
-function bahtText(n){ const D=['','หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า'], P=['','สิบ','ร้อย','พัน','หมื่น','แสน'];
+function rcBahtText(n){ const D=['','หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า'], P=['','สิบ','ร้อย','พัน','หมื่น','แสน'];
   const rd=s=>{ let o=''; s=String(Number(s)); if(s==='0') return ''; if(s.length>6){ return rd(s.slice(0,-6))+'ล้าน'+rd(s.slice(-6)); }
     const L=s.length; for(let i=0;i<L;i++){ const d=+s[i], p=L-i-1; if(!d) continue; if(p===1&&d===1) o+='สิบ'; else if(p===1&&d===2) o+='ยี่สิบ'; else if(p===0&&d===1&&L>1) o+='เอ็ด'; else o+=D[d]+P[p]; } return o; };
   const [b,s]=Number(n).toFixed(2).split('.'); const bt=rd(b), st=rd(s); return (bt?bt+'บาท':'')+(st&&st!=='0'?st+'สตางค์':'ถ้วน'); }
