@@ -832,7 +832,7 @@ function claimView(el,c){
   ${c.backfill?`<div class="note" style="margin-top:0"><b>บันทึกการเบิกย้อนหลัง</b> — เบิกก่อนเริ่มใช้ระบบ บันทึกโดย ${esc(uname(c.backfillBy))} · ไม่มีเอกสารในระบบ${c.backfillNote?'<br>หมายเหตุ: '+esc(c.backfillNote):''}${sci?`<div class="row" style="margin-top:8px"><button class="btn sm g" data-bfe>แก้ไขบันทึกย้อนหลัง</button><button class="btn sm d" data-bfd>ลบ</button></div>`:''}</div>`:''}
   ${c.backfill?'':(()=>{ const canDoc=owner||myRole()==='admin'; const sciN=uname(g.sciId), hasCert=c.lines.some(l=>l.docType==='cert');
     const docs=canDoc?[['cover','ใบปะหน้า (ใบสรุปขอเบิก)',`ให้<b>อาจารย์ที่ปรึกษาลงนาม</b> · ระบบใส่ชื่อนักวิทยาศาสตร์ผู้ดูแล (${esc(sciN)}) ไว้ในช่องนักวิทยาศาสตร์ให้แล้ว`],
-      ['p7',`แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว`,`ให้<b>อาจารย์ที่ปรึกษาลงนามในช่อง "ประธานกรรมการ" เท่านั้น</b> · ระบบใส่ชื่อ ${esc(sciN)} ไว้ในช่องผู้ซื้อ/จ้างให้แล้ว`],
+      ['p7',`แบบ พ.7 (${esc(g.branch==='RX'?'Rx':g.branch)}) เติมยอดเงินแล้ว${typeof p7Late==='function'&&p7Late(c)?' · <b style="color:var(--o700)">มีข้อความขออนุมัติตรวจรับเกิน 5 วันทำการ (ผู้ดูแลโครงงานลงนาม)</b>':''}`,`ให้<b>อาจารย์ที่ปรึกษาลงนามในช่อง "ประธานกรรมการ" เท่านั้น</b> · ระบบใส่ชื่อ ${esc(sciN)} ไว้ในช่องผู้ซื้อ/จ้างให้แล้ว`],
       ...(hasCert?[['cert','ใบรับรองแทนใบเสร็จ (เติมรายการแล้ว)',`ให้<b>ผู้ยื่นเบิก (${esc(uname(c.claimantId))}) ลงนาม</b>`]]:[])]:[];
     const just=(()=>{ try{ return sessionStorage.getItem('msl_justsub')===c.id; }catch(e){ return false; } })();
     return `<div class="card" ${just?'style="border-color:var(--ok)"':''}><h2>${just?'ส่งคำขอเบิกแล้ว — ดาวน์โหลดเอกสารที่เกี่ยวข้อง':'เอกสาร'}</h2>

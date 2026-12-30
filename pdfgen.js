@@ -151,6 +151,12 @@ const PDFGEN = {
     // รหัสวิชาในแบบ พ.7: ถ้าไม่ตรงกับหน้าตั้งค่า ให้ปิดทับและพิมพ์รหัสปัจจุบัน
     const code=((DB.settings.courses||{})[g.branch]||{}).code;
     if(code){ try{ const B=await p7CodeBox(bytes); if(B&&B.str!==code){ D.page.drawRectangle({x:B.x-1, y:B.y-B.h*0.32, width:B.w+0.5, height:B.h*1.2, color:D.L.rgb(1,1,1)}); await D.text(code, B.x, D.H-B.y, {size:Math.max(9,Math.min(13,B.h*0.66)), maxW:B.w+2, color:'#000'}); } }catch(e){ console.warn('p7 code',e); } }
+    // ส่งเอกสารเกิน 5 วันทำการนับจากวันที่ในบิล → ข้อความขออนุมัติตรวจรับเกินกำหนด (มุมขวาล่าง)
+    if(p7Late(c)){ const X=300, R=560, S=11; let y=744;
+      await D.text('เรียน  ผู้อำนวยการศูนย์เครื่องมือฯ', X, y, {size:S, maxW:R-X, color:'#000'}); y+=14;
+      for(const ln of wrapThai('ขออนุมัติตรวจรับเกิน 5 วันทำการ เนื่องจากเป็นการเบิกจ่ายวิชาโครงงาน ซึ่งไม่สามารถดำเนินการได้ตามกำหนด ทั้งนี้กรรมการตรวจรับได้ทำการตรวจสอบเรียบร้อยแล้ว', S, false, R-X-14)){ await D.text(ln, X+14, y, {size:S, color:'#000'}); y+=13.5; }
+      y+=5; await D.text('ลงชื่อ .........................................', X+40, y, {size:S, color:'#000'}); y+=14;
+      await D.text(`( ${g.sciId?uname(g.sciId):'...........................................'} )`, X+40+68, y, {size:S, align:'center', maxW:170, color:'#000'}); }
     await D.save(fileSafe(`${c.ref}_พ7.pdf`));
   },
 
@@ -235,3 +241,7 @@ async function p7CodeBox(bytes){
         return {x:I[a].transform[4]+per*lead, y:I[a].transform[5], w:per*m[1].length, h:fs, str:m[1]}; } } }
   return null;
 }
+
+/* นับวันทำการ (จ.–ศ.) จากวันที่ในบิลที่เก่าที่สุด ถึงวันยื่นเอกสาร — เกิน 5 วันทำการ = ต้องแนบข้อความขออนุมัติ */
+function workdaysAfter(from,to){ const a=new Date(String(from).slice(0,10)+'T12:00:00'), b=new Date(String(to).slice(0,10)+'T12:00:00'); let n=0; for(const d=new Date(a); d<b; ){ d.setDate(d.getDate()+1); const w=d.getDay(); if(w!==0&&w!==6&&d<=b) n++; } return n; }
+function p7Late(c){ const ds=(c.lines||[]).map(l=>l.date).filter(Boolean).sort(); if(!ds.length) return false; const sub=(c.createdAt||new Date().toISOString()).slice(0,10); return workdaysAfter(ds[0], sub)>5; }
