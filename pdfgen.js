@@ -137,7 +137,8 @@ const PDFGEN = {
   },
 
   /* ---------- พ.7: stamp amount on the original form ---------- */
-  async p7(c){
+  async p7(c){ return this._p7(c); },
+  async _p7(c){
     const g=group(c.groupId); const url=DB.settings.forms['p7_'+g.branch]; if(!url) throw new Error('ยังไม่มีไฟล์ พ.7 ของสาขานี้');
     const bytes=await (await fetch(url)).arrayBuffer(); const D=await Doc.fromBytes(bytes); D.usePage(0);
     const amount = c.status==='transferred'?c.transferredAmount : (c.approvedAmount!=null?c.approvedAmount:claimTotal(c));
@@ -147,6 +148,9 @@ const PDFGEN = {
     await D.text(bahtText(amount), (pos.tx+pos.tx2)/2, yb, {size:12, align:'center', maxW:pos.tx2-pos.tx-4, color:'#000'});
     // ผู้ซื้อ/จ้าง = นักวิทยาศาสตร์ผู้ดูแลกลุ่ม (ช่องซ้ายล่าง ในวงเล็บ)
     if(g.sciId) await D.text(uname(g.sciId), 157.3, 688.3, {size:12, align:'center', maxW:112, color:'#000'});
+    // รหัสวิชาในแบบ พ.7: ถ้าไม่ตรงกับหน้าตั้งค่า ให้ปิดทับและพิมพ์รหัสปัจจุบัน
+    const code=((DB.settings.courses||{})[g.branch]||{}).code;
+    if(code){ try{ const B=await p7CodeBox(bytes); if(B&&B.str!==code){ D.page.drawRectangle({x:B.x-1, y:B.y-B.h*0.32, width:B.w+0.5, height:B.h*1.2, color:D.L.rgb(1,1,1)}); await D.text(code, B.x, D.H-B.y, {size:Math.max(9,Math.min(13,B.h*0.66)), maxW:B.w+2, color:'#000'}); } }catch(e){ console.warn('p7 code',e); } }
     await D.save(fileSafe(`${c.ref}_พ7.pdf`));
   },
 
@@ -219,3 +223,15 @@ const PDFGEN = {
   }
 };
 window.PDFGEN = PDFGEN;
+
+/* หาตำแหน่งรหัสวิชา (เช่น ATM64-485) ในหน้าแรกของไฟล์ พ.7 ต้นฉบับ — พิกัด PDF (จุดล่างซ้าย = baseline) */
+async function p7CodeBox(bytes){
+  const pj=await loadPdfJs(); const doc=await pj.getDocument({data:new Uint8Array(bytes.slice(0))}).promise; const pg=await doc.getPage(1); const tc=await pg.getTextContent();
+  const I=tc.items.filter(it=>String(it.str).length);
+  for(let a=0;a<I.length;a++){ let s='', w=0;
+    for(let b=a;b<Math.min(I.length,a+4);b++){ if(b>a&&Math.abs(I[b].transform[5]-I[a].transform[5])>2) break;
+      s+=I[b].str; w=(I[b].transform[4]+I[b].width)-I[a].transform[4];
+      const m=s.match(/^\s*([A-Z]{3}\d{2}-\d{3})/); if(m){ const fs=Math.hypot(I[a].transform[0],I[a].transform[1])||12; const lead=s.indexOf(m[1]); const per=w/(s.length||1);
+        return {x:I[a].transform[4]+per*lead, y:I[a].transform[5], w:per*m[1].length, h:fs, str:m[1]}; } } }
+  return null;
+}
