@@ -241,3 +241,16 @@ tr.editing td{background:#fff3e0}
 .up-st tr.auto td{background:#fff3e6}
 .up-st tr.bad td{background:#fdecec}
 .up-st tr.rm td{opacity:.45;text-decoration:line-through}
+
+/* v0.9.5 busy indicator */
+#busy{position:fixed;inset:0;z-index:9999;display:none;align-items:flex-start;justify-content:center;background:rgba(45,31,74,.18);padding-top:18vh}
+#busy.on{display:flex}
+#busy .busy-card{background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(45,31,74,.25);padding:18px 22px;min-width:280px;max-width:90vw;text-align:center}
+#busy .busy-msg{font-weight:700;font-size:1.05rem;color:var(--p700)}
+#busy .busy-bar{height:8px;border-radius:6px;background:var(--p100);overflow:hidden;margin:12px 0 8px;position:relative}
+#busy .busy-bar i{position:absolute;top:0;bottom:0;width:40%;border-radius:6px;background:linear-gradient(90deg,var(--p600),var(--o600));animation:busyslide 1.1s ease-in-out infinite}
+#busy.ok .busy-msg{color:var(--ok)} #busy.ok .busy-bar i{animation:none;width:100%;left:0;background:var(--ok)}
+#busy.bad .busy-msg{color:var(--bad)} #busy.bad .busy-bar i{animation:none;width:100%;left:0;background:var(--bad)}
+#busy.ok,#busy.bad{background:transparent;pointer-events:none}
+@keyframes busyslide{0%{left:-40%}100%{left:100%}}
+@media (prefers-reduced-motion:reduce){#busy .busy-bar i{animation:none;width:100%;opacity:.6}}

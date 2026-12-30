@@ -236,12 +236,32 @@ const Store = {
     try{ const r = await api('load',{}); DB = r.db; }catch(e){ localStorage.removeItem(LS_SES); DB={settings:{courses:{},categories:[],checklist:[],forms:{},budgetPerStudent:0},users:[],groups:[],items:[],loans:[],claims:[],mail:[],profileReqs:[],docs:[],slips:[],requests:[],trainings:[],notifs:[],returns:[],seq:{},meta:{}}; }
   },
   persist(){ if(DEMO){ try{ localStorage.setItem(LS_DB, JSON.stringify(DB)); }catch(e){ toast('พื้นที่เก็บข้อมูลในเครื่องเต็ม'); } } },
-  async put(table,row){ const arr=DB[table]; const i=arr.findIndex(x=>x.id===row.id); if(i>=0) arr[i]=row; else arr.push(row); this.persist(); if(!DEMO) await api('put',{table,row}); return row; },
-  async del(table,id){ DB[table]=DB[table].filter(x=>x.id!==id); this.persist(); if(!DEMO) await api('del',{table,id}); },
+  async put(table,row){ const arr=DB[table]; const i=arr.findIndex(x=>x.id===row.id); if(i>=0) arr[i]=row; else arr.push(row); this.persist(); if(!DEMO) await api('put',{table,row}); else { BUSY.begin(); BUSY.end(); } return row; },
+  async del(table,id){ DB[table]=DB[table].filter(x=>x.id!==id); this.persist(); if(!DEMO) await api('del',{table,id}); else { BUSY.begin(); BUSY.end(); } },
   async setSettings(s){ DB.settings=s; this.persist(); if(!DEMO) await api('settings',{settings:s}); },
   async nextSeq(key){ if(!DEMO){ const r=await api('seq',{key}); return r.n; } const ex=Math.max(0,...[...DB.claims,...(DB.requests||[])].filter(c=>(c.ref||'').startsWith(key+'-')).map(c=>Number(c.ref.slice(key.length+1))||0)); DB.seq[key]=Math.max(DB.seq[key]||0,ex)+1; this.persist(); return DB.seq[key]; }
 };
+/* ---------- ตัวบอกสถานะการบันทึก: แถบเคลื่อนไหวระหว่างบันทึก + ข้อความเมื่อเสร็จ และกันกดซ้ำ ---------- */
+const READ_ACTIONS = new Set(['load','getSlip','login','pushReg','pushUnreg','pushTest','logout','forgot','reset']);
+const BUSY = { n:0, done:0, fail:'', t:null,
+  el(){ let b=document.getElementById('busy'); if(!b){ b=document.createElement('div'); b.id='busy'; b.innerHTML='<div class="busy-card" role="status" aria-live="polite"><div class="busy-msg"></div><div class="busy-bar"><i></i></div><div class="busy-sub small muted"></div></div>'; document.body.appendChild(b); } return b; },
+  quiet(){ return !!document.querySelector('#modal-root[data-lock]'); },
+  begin(){ this.n++; clearTimeout(this.t); if(this.quiet()) return; const b=this.el(); b.className='on'; b.querySelector('.busy-msg').textContent='กำลังบันทึก…'; b.querySelector('.busy-sub').textContent='กรุณารอสักครู่ ไม่ต้องกดซ้ำ'; },
+  end(err){ this.n=Math.max(0,this.n-1); if(err) this.fail=String(err.message||err); else this.done++; if(!this.n){ clearTimeout(this.t); this.t=setTimeout(()=>this.finish(),400); } },
+  finish(){ const b=document.getElementById('busy'); const n=this.done, f=this.fail; this.done=0; this.fail='';
+    if(!b||this.quiet()){ if(b) b.className=''; return; }
+    b.className='on '+(f?'bad':'ok'); b.querySelector('.busy-msg').textContent=f?'บันทึกไม่สำเร็จ':'✓ บันทึกเรียบร้อย';
+    b.querySelector('.busy-sub').textContent=f?f:(n>1?`บันทึกแล้ว ${n} รายการ`:'ข้อมูลถูกบันทึกในระบบแล้ว');
+    clearTimeout(this.t); this.t=setTimeout(()=>{ if(!this.n) b.className=''; }, f?3200:1400); }
+};
+document.addEventListener('click', e=>{ const btn=e.target.closest('button,.btn,[data-a]'); if(!btn||btn.closest('#busy')) return;
+  if(BUSY.n>0&&!BUSY.quiet()){ e.preventDefault(); e.stopImmediatePropagation(); return; }
+  const now=Date.now(); if(btn._lastClick&&now-btn._lastClick<800){ e.preventDefault(); e.stopImmediatePropagation(); return; } btn._lastClick=now; }, true);
 async function api(action, payload){
+  if(READ_ACTIONS.has(action)) return apiRaw(action, payload);
+  BUSY.begin(); try{ const r=await apiRaw(action, payload); BUSY.end(); return r; }catch(e){ BUSY.end(e); throw e; }
+}
+async function apiRaw(action, payload){
   const tok = (JSON.parse(localStorage.getItem(LS_SES)||'{}')).token||'';
   const res = await fetch(CFG.BACKEND_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action,token:tok},payload))});
   const j = await res.json(); if(!j.ok){ if(String(j.error).startsWith('auth')&&action!=='login'){ localStorage.removeItem(LS_SES); setTimeout(()=>location.reload(),1200); } throw new Error(j.error||'error'); } return j;
