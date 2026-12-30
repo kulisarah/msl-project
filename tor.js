@@ -69,37 +69,54 @@ async function torDocx(g){ const t=g.tor; if(!t) throw new Error('ยังไ�
   saveOrOpen(torFile(g,'docx'), blob);
 }
 
-/* พิมพ์: PDF หน้าเดียว รูปแบบเดียวกับแบบฟอร์ม */
+/* พิมพ์: PDF หน้าเดียว — วางตำแหน่งตามแบบฟอร์ม Word ของศูนย์ฯ (TH SarabunPSK 14pt, ระยะบรรทัด 18.55pt) */
 async function torPdf(g){ const t=g.tor; if(!t) throw new Error('ยังไม่ได้บันทึก TOR');
-  await loadTHSarabun(); const prevF=PDF_FAMILY; PDF_FAMILY="'THSarabunNew', 'TH Sarabun New', 'TH SarabunPSK', sans-serif";
+  await loadTHSarabun(); const prevF=PDF_FAMILY; PDF_FAMILY="'THSarabunPSK_MSL', 'TH SarabunPSK', sans-serif";
   try{
-  const D=await Doc.create(); D.addPage(); const L=42.5, R=D.W-42.5, FS=14, FS2=13, LH=17.2;
-  try{ const jb=await (await fetch('forms/wu-logo.jpg')).arrayBuffer(); const im=await D.pdf.embedJpg(jb); const h=50, w=h*im.width/im.height; D.page.drawImage(im,{x:D.W/2-w/2,y:D.H-20-h,width:w,height:h}); }catch(e){}
-  D.rect(R-104,20,104,34,0.6); await D.text('สำหรับเจ้าหน้าที่',R-52,34,{size:FS,bold:true,align:'center'}); await D.text('เลขที่อ้างอิง ....................',R-52,49,{size:12,align:'center'});
-  let y=88;
-  for(const s of ['ใบขออนุมัติแต่งตั้งบุคคลรับผิดชอบในการจัดทำร่างขอบเขตของงานหรือ','รายละเอียดคุณลักษณะเฉพาะของพัสดุและกำหนดราคากลาง','และรายงานการขอซื้อ/ขอจ้าง']){ await D.text(s,D.W/2,y,{size:FS,bold:true,align:'center'}); y+=LH; }
-  const sub='(กรณี ขอซื้อ/ขอจ้างโดยวิธีการยืมเงินหรือสำรองจ่ายเงิน วงเงินไม่เกิน 100,000 บาท)'; await D.text(sub,D.W/2,y,{size:FS,bold:true,align:'center'}); const sw=measure(sub,FS,true); D.line(D.W/2-sw/2,y+2.5,D.W/2+sw/2,y+2.5,0.6); y+=LH;
-  await D.text('ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี',D.W/2,y,{size:FS,align:'center'}); y+=6; D.dots(D.W/2-150,D.W/2+150,y); y+=18;
-  const w1=await D.text('เรียน  ',L,y,{size:FS}); await D.text('ผู้อำนวยการศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี',L+w1,y,{size:FS,bold:true}); y+=LH+2;
-  const para=async(txt,indent=36)=>{ const first=wrapThai(txt,FS,false,R-L-indent)[0]||''; await D.text(first,L+indent,y,{size:FS}); y+=LH; const rest=txt.slice(first.length).trim(); for(const ln of (rest?wrapThai(rest,FS,false,R-L):[])){ await D.text(ln,L,y,{size:FS}); y+=LH; } };
-  await para(`ตามที่ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี ได้รับจัดสรรงบประมาณในการจัดซื้อจัดจ้าง และมีความประสงค์จะซื้อหรือจ้าง รายการ ค่าใช้จ่ายในการทำ${String(t.course).replace(/^วิชา\s*/,'')} ${t.code} จำนวน ${t.qty||1} รายการ/งาน เป็นเงิน ${torAmt(t.amount)} บาท (${bahtText(t.amount)})`);
-  await para('เพื่อให้การจัดทำร่างขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะของพัสดุหรือแบบรูปรายการงานก่อสร้างและกำหนดราคากลางเป็นไปด้วยความเรียบร้อย เหมาะสม และมีประสิทธิภาพ ฉะนั้น อาศัยอำนาจตามความในมาตรา 24 แห่งพระราชบัญญัติมหาวิทยาลัยวลัยลักษณ์ พ.ศ.2535 ประกอบกับพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. 2560 และระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. 2560 ซึ่งกำหนดไว้ในส่วนที่เกี่ยวข้อง ดังนี้');
-  const hw=await D.text('ข้อ 21',L,y,{size:FS,bold:true}); D.line(L,y+2.5,L+hw,y+2.5,0.6);
-  { const txt='“ในการซื้อหรือการจ้างที่มิใช่การจ้างก่อสร้าง ให้หัวหน้าหน่วยงานของรัฐแต่งตั้งคณะกรรมการขึ้นมาคณะหนึ่ง หรือจะให้เจ้าหน้าที่หรือบุคคลใดบุคคลหนึ่งรับผิดชอบในการจัดทำร่างขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะของพัสดุที่จะซื้อหรือจ้าง รวมทั้งกำหนดหลักเกณฑ์การพิจารณาคัดเลือกข้อเสนอด้วย” จึงเสนอขอแต่งตั้งให้';
-    const first=wrapThai(txt,FS,false,R-L-hw-12)[0]; await D.text(first,L+hw+12,y,{size:FS}); y+=LH; for(const ln of wrapThai(txt.slice(first.length).trim(),FS,false,R-L)){ await D.text(ln,L,y,{size:FS}); y+=LH; } }
-  const aw=await D.text(t.sci,L+12,y,{size:FS,bold:true}); await D.text(`ซึ่งจะดำเนินการให้แล้วเสร็จภายใน ${t.due}`,L+12+aw+10,y,{size:FS}); y+=LH;
-  await D.text('นับถัดจากวันที่รับทราบหนังสือขออนุมัติแต่งตั้งฯ ฉบับนี้',L,y,{size:FS}); y+=LH+2;
-  const h2=await D.text('ข้อ 22',L+24,y,{size:FS,bold:true}); D.line(L+24,y+2.5,L+24+h2,y+2.5,0.6); await D.text('รายละเอียดการขอซื้อ/ขอจ้าง มีดังนี้',L+24+h2+8,y,{size:FS}); y+=LH;
-  const amtTxt=`${torAmt(t.amount)} บาท (${bahtText(t.amount)})`;
-  const items=[['เหตุผลและความจำเป็นที่ต้องซื้อหรือจ้าง ','เพื่อการเรียนการสอน'],['ขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะพัสดุฯ ','ตามเอกสารแนบ'],['ราคากลางของพัสดุที่จะซื้อหรือจ้าง  ',amtTxt],['วงเงินที่จะซื้อหรือจ้าง  ',amtTxt],['กำหนดเวลาที่ต้องการใช้พัสดุนั้นหรือให้งานนั้นแล้วเสร็จ ',t.due]];
-  for(let i=0;i<items.length;i++){ await D.text(`${i+1}.`,L+24,y,{size:FS}); const a=await D.text(items[i][0],L+42,y,{size:FS}); await D.text(items[i][1],L+42+a,y,{size:FS,bold:i<4}); y+=LH; }
-  await D.text('6.',L+24,y,{size:FS}); for(const ln of wrapThai('วิธีซื้อหรือจ้างตามมาตรา 56 วรรคหนึ่ง (1) (ค)/ระเบียบฯข้อ 79 ระบุวิธีเฉพาะเจาะจงตามมาตรา 56 วรรคหนึ่ง (2) (ข) และตามมาตรา 96 วรรคสอง',FS,false,R-L-42)){ await D.text(ln,L+42,y,{size:FS}); y+=LH; }
-  await D.text('7.',L+24,y,{size:FS}); await D.text('ขอให้ผู้มีรายนามดังต่อไปนี้เป็นคณะกรรมการการตรวจรับพัสดุ',L+42,y,{size:FS}); y+=LH;
-  for(const [n,nm,role] of [['7.1',t.chair,'ประธาน'],['7.2',t.c2,'กรรมการ'],['7.3',t.c3,'กรรมการ']]){ await D.text(n,L+42,y,{size:FS}); await D.text(nm,L+70,y,{size:FS,maxW:250}); await D.text(role,L+330,y,{size:FS}); y+=LH; }
-  y+=2; await D.text('จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ',L+60,y,{size:FS}); y+=LH*1.9;
-  const cx1=L+130, cx2=R-125;
-  for(const [a,b] of [['ลงชื่อ ..................................................','ลงชื่อ ..................................................'],[`( ${t.sci} )`,`( ${t.head} )`],[`ผู้ขอซื้อขอจ้าง${t.phone?'  โทรศัพท์ '+t.phone:''}`,'หัวหน้าหน่วยงาน'],['......../......../........','......../......../........']]){ const bold=/^\(/.test(a); await D.text(a,cx1,y,{size:FS2,bold,align:'center',maxW:240}); await D.text(b,cx2,y,{size:FS2,bold,align:'center',maxW:240}); y+=LH; }
-  const ny=Math.max(y+8,D.H-26); const nw=await D.text('หมายเหตุ',L,ny,{size:FS,bold:true}); D.line(L,ny+2,L+nw,ny+2,0.5); await D.text(' : กรณีวงเงินจัดซื้อ/จัดจ้างไม่เกิน 100,000 บาท จะแต่งตั้งบุคคลเพียงคนเดียวก็สามารถกระทำได้',L+nw,ny,{size:12});
+  const D=await Doc.create(); D.addPage();
+  const FS=14, LS=18.55, AS=0.85, L=42.6, R=569.5, IND=78.7, NUM=60.6;
+  const bl=top=>top+AS*FS;                       // baseline จากขอบบนของบรรทัด
+  const T=async(s,x,top,o={})=>D.text(s,x,bl(top),Object.assign({size:FS},o));
+  const U=(x,top,w)=>D.line(x,bl(top)+2.2,x+w,bl(top)+2.2,0.6);  // ขีดเส้นใต้
+  // โลโก้ + กล่องสำหรับเจ้าหน้าที่
+  try{ const jb=await (await fetch('forms/wu-logo.jpg')).arrayBuffer(); const im=await D.pdf.embedJpg(jb); const h=55, w=h*im.width/im.height; D.page.drawImage(im,{x:D.W/2-w/2,y:D.H-24-h,width:w,height:h}); }catch(e){}
+  D.rect(483,71,79,42,0.6); await T('สำหรับเจ้าหน้าที่',489.1,75.3,{size:12}); await T('เลขที่อ้างอิง ....................',489.1,91.9,{size:12,maxW:70});
+  // หัวเรื่อง
+  let y=85.5;
+  for(const s of ['ใบขออนุมัติแต่งตั้งบุคคลรับผิดชอบในการจัดทำร่างขอบเขตของงานหรือ','รายละเอียดคุณลักษณะเฉพาะของพัสดุและกำหนดราคากลาง','และรายงานการขอซื้อ/ขอจ้าง']){ await T(s,D.W/2,y,{bold:true,align:'center'}); y+=LS; }
+  { const s='(กรณี ขอซื้อ/ขอจ้างโดยวิธีการยืมเงินหรือสำรองจ่ายเงิน วงเงินไม่เกิน 100,000 บาท)'; const w=await T(s,D.W/2,y,{bold:true,align:'center'}); U(D.W/2-w/2,y,w); y+=LS; }
+  await T('ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี',D.W/2,y,{align:'center'}); y+=LS;
+  await T('......................................................................',D.W/2,y,{align:'center'}); y=194.1;
+  { const w=await T('เรียน  ',L,y); await T('ผู้อำนวยการศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี',L+w,y,{bold:true}); }
+  y=227.3;
+  // ย่อหน้า: บรรทัดแรกย่อหน้า ที่เหลือชิดซ้าย (ตัดคำภาษาไทย)
+  const para=async(txt,first=IND,rest=L)=>{ let s=txt, x=first; while(s){ const ln=wrapThai(s,FS,false,R-x)[0]||s; await T(ln,x,y); y+=LS; s=s.slice(ln.length).trimStart(); x=rest; } };
+  const course=String(t.course).replace(/^วิชา\s*/,''), amtW=bahtText(t.amount), amt=torAmt(t.amount);
+  await para(`ตามที่ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี  ได้รับจัดสรรงบประมาณในการจัดซื้อจัดจ้าง และมีความประสงค์จะซื้อหรือจ้าง  รายการ  ค่าใช้จ่ายในการทำ${course} ${t.code} จำนวน ...${t.qty||1}...รายการ/งาน เป็นเงิน ${amt} บาท   (${amtW})`);
+  await para('เพื่อให้การจัดทำร่างขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะของพัสดุหรือแบบรูปรายการงานก่อสร้างและกำหนดราคากลางเป็นไปด้วยความเรียบร้อย เหมาะสม  และมีประสิทธิภาพ ฉะนั้น อาศัยอำนาจตามความในมาตรา 24 แห่งพระราชบัญญัติมหาวิทยาลัยวลัยลักษณ์ พ.ศ.2535 ประกอบกับพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. 2560 และระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อ   จัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. 2560 ซึ่งกำหนดไว้ในส่วนที่เกี่ยวข้อง ดังนี้');
+  { const w=await T('ข้อ 21',L,y,{bold:true}); U(L,y,w); }
+  { const x0=L+measure('ข้อ 21',FS,true)+13; await para('“ในการซื้อหรือการจ้างที่มิใช่การจ้างก่อสร้าง  ให้หัวหน้าหน่วยงานของรัฐแต่งตั้งคณะกรรมการขึ้นมาคณะหนึ่ง    หรือจะให้เจ้าหน้าที่หรือบุคคลใดบุคคลหนึ่งรับผิดชอบในการจัดทำร่างขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะของพัสดุที่จะซื้อหรือจ้าง รวมทั้งกำหนดหลักเกณฑ์การพิจารณาคัดเลือกข้อเสนอด้วย”  จึงเสนอขอแต่งตั้งให้',x0,L); }
+  await T(`...${t.sci}...  ซึ่งจะดำเนินการให้แล้วเสร็จภายใน ${t.due}`,153.6,y,{maxW:R-153.6}); y+=LS;
+  await T('นับถัดจากวันที่รับทราบหนังสือขออนุมัติแต่งตั้งฯ ฉบับนี้',L,y); y+=LS;
+  { const w=await T('ข้อ 22',IND,y,{bold:true}); U(IND,y,w); await T('  รายละเอียดการขอซื้อ/ขอจ้าง  มีดังนี้',IND+w,y); y+=LS; }
+  const item=async(n,label,val,o={})=>{ await T(n+'.',NUM,y); const w=await T(label,IND,y); if(val){ const x=o.x||IND+w; const vw=await T(val,x,y,{bold:!!o.bold,maxW:R-x}); if(o.u) U(x,y,vw); } y+=LS; };
+  await item(1,'เหตุผลและความจำเป็นที่ต้องซื้อหรือจ้าง ','เพื่อการเรียนการสอน',{bold:true,u:true});
+  await item(2,'ขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะพัสดุฯ ','ตามเอกสารแนบ',{bold:true});
+  await item(3,'ราคากลางของพัสดุที่จะซื้อหรือจ้าง  ',`${amt} บาท   (${amtW})`,{bold:true});
+  await item(4,'วงเงินที่จะซื้อหรือจ้าง',`${amt} บาท   (${amtW})`,{bold:true,x:Math.max(211.2,IND+measure('ราคากลางของพัสดุที่จะซื้อหรือจ้าง  ',FS)) });
+  await item(5,'กำหนดเวลาที่ต้องการใช้พัสดุนั้นหรือให้งานนั้นแล้วเสร็จ ',t.due);
+  await T('6.',NUM,y); await para('วิธีซื้อหรือจ้างตามมาตรา 56 วรรคหนึ่ง (1) (ค)/ระเบียบฯข้อ 79 ระบุวิธีเฉพาะเจาะจงตามมาตรา 56 วรรคหนึ่ง (2) (ข) และตามมาตรา 96 วรรคสอง',IND,IND);
+  await item(7,'ขอให้ผู้มีรายนามดังต่อไปนี้เป็นคณะกรรมการการตรวจรับพัสดุ','');
+  for(const [n,nm,role] of [['7.1',t.chair,'ประธาน'],['7.2',t.c2,'กรรมการ'],['7.3',t.c3,'กรรมการ']]){ const w=await T(`${n}  ${nm}`,IND,y); await T(role,Math.max(222.7,IND+w+14),y); y+=LS; }
+  y+=15; await T('จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ',114.7,y); y+=51.8;
+  // ลงนาม (13pt)
+  const S=13, LS2=17.2, cx1=238, cx2=479.5;
+  const T2=async(s,cx,o={})=>D.text(s,cx,y+AS*S,Object.assign({size:S,align:'center',maxW:230},o));
+  await T2('ลงชื่อ ..................................................',cx1); await T2('ลงชื่อ .............................................................',cx2); y+=LS2;
+  await T2(`( ${t.sci} )`,cx1,{bold:true}); await T2(`( ${t.head} )`,cx2,{bold:true}); y+=LS2;
+  await T2(`ผู้ขอซื้อขอจ้าง โทรศัพท์ ${t.phone||''}`.trim(),cx1); await T2('หัวหน้าหน่วยงาน',cx2); y+=LS2;
+  await T2('......../......../.........',cx1,{size:FS}); await T2('......../......../........',cx2,{size:FS}); y+=LS2;
+  const ny=Math.max(y+10,D.H-30), nw=await D.text('หมายเหตุ',49.9,ny,{size:FS}); D.line(49.9,ny+2,49.9+nw,ny+2,0.5); await D.text(' : กรณีวงเงินจัดซื้อ/จัดจ้างไม่เกิน 100,000 บาท จะแต่งตั้งบุคคลเพียงคนเดียวก็สามารถกระทำได้',49.9+nw,ny,{size:12});
   await D.save(torFile(g,'pdf'));
   } finally { PDF_FAMILY=prevF; }
 }

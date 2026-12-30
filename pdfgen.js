@@ -15,8 +15,8 @@ const _mctx = document.createElement('canvas').getContext('2d');
 let PDF_FAMILY = "Sarabun, 'TH Sarabun New', sans-serif"; /* เปลี่ยนชั่วคราวได้ เช่น TOR ใช้ TH Sarabun New ตามแบบฟอร์ม */
 function fontStr(size,bold){ return `${bold?700:400} ${size*PX}px ${PDF_FAMILY}`; }
 let _thsP=null;
-function loadTHSarabun(){ if(_thsP) return _thsP; _thsP=(async()=>{ const F=[['vendor/fonts/THSarabunNew.woff','400'],['vendor/fonts/THSarabunNew-Bold.woff','700']];
-  for(const [u,w] of F){ const f=new FontFace('THSarabunNew',`url(${u})`,{weight:w}); await f.load(); document.fonts.add(f); } })().catch(e=>{ _thsP=null; throw e; }); return _thsP; }
+function loadTHSarabun(){ if(_thsP) return _thsP; _thsP=(async()=>{ const F=[['vendor/fonts/THSarabunPSK-Regular.ttf','400'],['vendor/fonts/THSarabunPSK-Bold.ttf','700']];
+  for(const [u,w] of F){ const f=new FontFace('THSarabunPSK_MSL',`url(${u})`,{weight:w}); await f.load(); document.fonts.add(f); } })().catch(e=>{ _thsP=null; throw e; }); return _thsP; }
 function measure(text,size,bold){ _mctx.font=fontStr(size,bold); return _mctx.measureText(text).width/PX; }
 function wrapThai(text,size,bold,maxW){
   const seg = (window.Intl&&Intl.Segmenter) ? [...new Intl.Segmenter('th',{granularity:'word'}).segment(text)].map(s=>s.segment) : text.split('');
