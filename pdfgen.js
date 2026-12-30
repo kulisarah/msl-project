@@ -148,6 +148,9 @@ const PDFGEN = {
     await D.text(bahtText(amount), (pos.tx+pos.tx2)/2, yb, {size:12, align:'center', maxW:pos.tx2-pos.tx-4, color:'#000'});
     // ผู้ซื้อ/จ้าง = นักวิทยาศาสตร์ผู้ดูแลกลุ่ม (ช่องซ้ายล่าง ในวงเล็บ)
     if(g.sciId) await D.text(uname(g.sciId), 157.3, 688.3, {size:12, align:'center', maxW:112, color:'#000'});
+    // กรรมการตรวจรับที่ตั้งไว้ต่อนักวิทย์ (ตั้งค่า › กรรมการตรวจรับในแบบ พ.7)
+    const cm=(DB.settings.p7Committee||[]).find(r=>r.sciId===g.sciId&&r.branch===g.branch)||(DB.settings.p7Committee||[]).find(r=>r.sciId===g.sciId&&r.branch==='all');
+    if(cm){ if(cm.right) await D.text(cm.right, 384, 507.6, {size:11.5, align:'center', maxW:112, color:'#000'}); if(cm.below) await D.text(cm.below, 157.5, 565.6, {size:11.5, align:'center', maxW:112, color:'#000'}); }
     // รหัสวิชาในแบบ พ.7: ถ้าไม่ตรงกับหน้าตั้งค่า ให้ปิดทับและพิมพ์รหัสปัจจุบัน
     const code=((DB.settings.courses||{})[g.branch]||{}).code;
     if(code){ try{ const B=await p7CodeBox(bytes); if(B&&B.str!==code){ D.page.drawRectangle({x:B.x-1, y:B.y-B.h*0.32, width:B.w+0.5, height:B.h*1.2, color:D.L.rgb(1,1,1)}); await D.text(code, B.x, D.H-B.y, {size:Math.max(9,Math.min(13,B.h*0.66)), maxW:B.w+2, color:'#000'}); } }catch(e){ console.warn('p7 code',e); } }

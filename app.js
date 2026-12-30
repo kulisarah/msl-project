@@ -1143,6 +1143,10 @@ PAGES.mail = el => {
 };
 
 /* ---------- pages: settings ---------- */
+function p7cRow(r,i){ const scis=DB.users.filter(u=>rolesOf(u).includes('sci')).sort((a,b)=>a.name.localeCompare(b.name,'th'));
+  return `<tr><td><select data-k="sci"><option value="">— เลือก —</option>${scis.map(u=>`<option value="${u.id}" ${u.id===r.sciId?'selected':''}>${esc(u.name)}</option>`).join('')}</select></td>
+    <td><select data-k="br"><option value="all" ${r.branch==='all'?'selected':''}>ทุกสาขา</option>${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}" ${r.branch===k?'selected':''}>${esc(t)}</option>`).join('')}</select></td>
+    <td><input type="text" data-k="r" value="${esc(r.right||'')}" placeholder="เช่น นางสาว…"></td><td><input type="text" data-k="b" value="${esc(r.below||'')}" placeholder="เช่น นาย…"></td><td><button class="btn sm d" data-p7cdel>ลบ</button></td></tr>`; }
 PAGES.settings = el => {
   const S=JSON.parse(JSON.stringify(DB.settings));
   el.innerHTML=`<h1>ตั้งค่าระบบ</h1><p class="sub">เฉพาะผู้ดูแลระบบ</p>
@@ -1155,12 +1159,18 @@ PAGES.settings = el => {
   <div class="card"><h2>หมวดค่าใช้จ่าย</h2><p class="small muted" style="margin-top:-6px">หนึ่งบรรทัดต่อหนึ่งหมวด เรียงตามลำดับที่จะแสดงในใบปะหน้า</p><textarea id="cats" rows="10">${esc(S.categories.join('\n'))}</textarea></div>
   <div class="card"><h2>เช็กลิสต์หลักฐาน</h2><textarea id="chk" rows="6">${esc(S.checklist.join('\n'))}</textarea></div>
   <div class="card"><h2>แบบ พ.7 ต้นฉบับ</h2><p class="small muted" style="margin-top:-6px">ระบบพิมพ์ยอดเงินทับบนไฟล์ต้นฉบับ ถ้าเปลี่ยนไฟล์เป็นฉบับใหม่ ให้ทดลองดาวน์โหลดจากหน้าคำขอเบิกเพื่อตรวจว่าตัวเลขลงตรงเส้นประ</p>${Object.keys(BRANCHES).map(b=>`<div class="row" style="margin-bottom:8px"><b style="width:60px">${b==='RX'?'Rx':b}</b><a class="btn sm g" href="${esc(S.forms['p7_'+b])}" target="_blank" rel="noopener">ดูไฟล์ปัจจุบัน</a><label class="btn sm g" style="margin:0">เปลี่ยนไฟล์ (PDF)<input type="file" accept="application/pdf" data-p7="${b}" hidden></label></div>`).join('')}</div>
+  <div class="card"><h2>กรรมการตรวจรับในแบบ พ.7</h2><p class="small muted" style="margin-top:-6px">ระบบพิมพ์ชื่อกรรมการในวงเล็บบน พ.7 ของกลุ่มที่นักวิทย์คนนั้นดูแล ช่องประธานกรรมการเว้นไว้ให้อาจารย์ที่ปรึกษา</p>
+    <div class="tw"><table class="up-st"><thead><tr><th>นักวิทย์ผู้ดูแลกลุ่ม</th><th>สาขา</th><th>กรรมการ (ช่องขวาของประธาน)</th><th>กรรมการ (ช่องใต้ประธาน)</th><th></th></tr></thead><tbody id="p7c">${(S.p7Committee||[]).map((r,i)=>p7cRow(r,i)).join('')}</tbody></table></div>
+    <button class="btn sm g" id="p7cadd" style="margin-top:8px">${icon('plus')}เพิ่มชุดกรรมการ</button></div>
   <button class="btn" id="save">บันทึกการตั้งค่า</button>`;
-  S.years=S.years||[];
+  S.years=S.years||[]; S.p7Committee=S.p7Committee||[];
+  const p7cBind=()=>{ $$('[data-p7cdel]').forEach(b=>b.onclick=()=>{ b.closest('tr').remove(); }); };
+  $('#p7cadd').onclick=()=>{ $('#p7c').insertAdjacentHTML('beforeend',p7cRow({sciId:'',branch:'ATM',right:'',below:''},Date.now())); p7cBind(); }; p7cBind();
   $$('[data-yo]').forEach(c=>c.onchange=()=>{ const y=S.years.find(v=>String(v.year)===c.dataset.yo); y.open=c.checked; });
   $('#addy').onclick=async()=>{ const y=Number($('#ny').value); if(!(y>2500&&y<2700)){ toast('ใส่ปีการศึกษาแบบ พ.ศ. เช่น 2570'); return; } if(S.years.some(v=>Number(v.year)===y)){ toast('มีปีนี้แล้ว'); return; } S.years.push({year:y,open:true}); DB.settings.years=S.years; await Store.setSettings(Object.assign({},DB.settings,{years:S.years})); toast('เพิ่มปีการศึกษา '+y+' แล้ว'); rerender(); };
   $$('[data-p7]').forEach(i=>i.onchange=async()=>{ if(i.files[0].size>3e6){toast('ไฟล์ใหญ่เกิน 3 MB');return;} S.forms['p7_'+i.dataset.p7]=await readFile(i,false); toast('เลือกไฟล์แล้ว — กดบันทึกการตั้งค่า'); });
   $('#save').onclick=async()=>{ Object.keys(BRANCHES).forEach(k=>{ S.courses[k]={name:$(`[data-cn="${k}"]`).value.trim().replace(/^วิชา\s*/,''),code:$(`[data-cc="${k}"]`).value.trim()}; S.termCount=S.termCount||{}; S.termCount[k]=Number($(`[data-tc="${k}"]`).value)||1; });
+    S.p7Committee=$$('#p7c tr').map(tr=>({sciId:$('[data-k="sci"]',tr).value, branch:$('[data-k="br"]',tr).value, right:$('[data-k="r"]',tr).value.trim(), below:$('[data-k="b"]',tr).value.trim()})).filter(r=>r.sciId&&(r.right||r.below));
     S.bookingUrl=$('#burl').value.trim(); S.budgetPerStudent=Number($('#bud').value)||0; S.reminderDays=Number($('#rem').value)||7; S.categories=$('#cats').value.split('\n').map(x=>x.trim()).filter(Boolean); S.checklist=$('#chk').value.split('\n').map(x=>x.trim()).filter(Boolean);
     await Store.setSettings(S); toast('บันทึกการตั้งค่าแล้ว'); rerender(); };
 };
