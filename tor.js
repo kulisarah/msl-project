@@ -71,12 +71,14 @@ async function torDocx(g){ const t=g.tor; if(!t) throw new Error('ยังไ�
 
 /* พิมพ์: PDF หน้าเดียว รูปแบบเดียวกับแบบฟอร์ม */
 async function torPdf(g){ const t=g.tor; if(!t) throw new Error('ยังไม่ได้บันทึก TOR');
-  const D=await Doc.create(); D.addPage(); const L=62, R=D.W-56, FS=12.5, LH=17;
+  await loadTHSarabun(); const prevF=PDF_FAMILY; PDF_FAMILY="'THSarabunNew', 'TH Sarabun New', 'TH SarabunPSK', sans-serif";
+  try{
+  const D=await Doc.create(); D.addPage(); const L=42.5, R=D.W-42.5, FS=14, FS2=13, LH=17.2;
   try{ const jb=await (await fetch('forms/wu-logo.jpg')).arrayBuffer(); const im=await D.pdf.embedJpg(jb); const h=50, w=h*im.width/im.height; D.page.drawImage(im,{x:D.W/2-w/2,y:D.H-20-h,width:w,height:h}); }catch(e){}
-  D.rect(R-112,22,112,30,0.6); await D.text('สำหรับเจ้าหน้าที่',R-56,34,{size:9.5,align:'center'}); await D.text('เลขที่อ้างอิง ....................',R-56,47,{size:9.5,align:'center'});
+  D.rect(R-104,20,104,34,0.6); await D.text('สำหรับเจ้าหน้าที่',R-52,34,{size:FS,bold:true,align:'center'}); await D.text('เลขที่อ้างอิง ....................',R-52,49,{size:12,align:'center'});
   let y=88;
-  for(const s of ['ใบขออนุมัติแต่งตั้งบุคคลรับผิดชอบในการจัดทำร่างขอบเขตของงานหรือ','รายละเอียดคุณลักษณะเฉพาะของพัสดุและกำหนดราคากลาง','และรายงานการขอซื้อ/ขอจ้าง']){ await D.text(s,D.W/2,y,{size:13.5,bold:true,align:'center'}); y+=17; }
-  const sub='(กรณี ขอซื้อ/ขอจ้างโดยวิธีการยืมเงินหรือสำรองจ่ายเงิน วงเงินไม่เกิน 100,000 บาท)'; await D.text(sub,D.W/2,y,{size:12.5,bold:true,align:'center'}); const sw=measure(sub,12.5,true); D.line(D.W/2-sw/2,y+2.5,D.W/2+sw/2,y+2.5,0.6); y+=16;
+  for(const s of ['ใบขออนุมัติแต่งตั้งบุคคลรับผิดชอบในการจัดทำร่างขอบเขตของงานหรือ','รายละเอียดคุณลักษณะเฉพาะของพัสดุและกำหนดราคากลาง','และรายงานการขอซื้อ/ขอจ้าง']){ await D.text(s,D.W/2,y,{size:FS,bold:true,align:'center'}); y+=LH; }
+  const sub='(กรณี ขอซื้อ/ขอจ้างโดยวิธีการยืมเงินหรือสำรองจ่ายเงิน วงเงินไม่เกิน 100,000 บาท)'; await D.text(sub,D.W/2,y,{size:FS,bold:true,align:'center'}); const sw=measure(sub,FS,true); D.line(D.W/2-sw/2,y+2.5,D.W/2+sw/2,y+2.5,0.6); y+=LH;
   await D.text('ศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี',D.W/2,y,{size:FS,align:'center'}); y+=6; D.dots(D.W/2-150,D.W/2+150,y); y+=18;
   const w1=await D.text('เรียน  ',L,y,{size:FS}); await D.text('ผู้อำนวยการศูนย์เครื่องมือวิทยาศาสตร์และเทคโนโลยี',L+w1,y,{size:FS,bold:true}); y+=LH+2;
   const para=async(txt,indent=36)=>{ const first=wrapThai(txt,FS,false,R-L-indent)[0]||''; await D.text(first,L+indent,y,{size:FS}); y+=LH; const rest=txt.slice(first.length).trim(); for(const ln of (rest?wrapThai(rest,FS,false,R-L):[])){ await D.text(ln,L,y,{size:FS}); y+=LH; } };
@@ -95,8 +97,9 @@ async function torPdf(g){ const t=g.tor; if(!t) throw new Error('ยังไม
   await D.text('7.',L+24,y,{size:FS}); await D.text('ขอให้ผู้มีรายนามดังต่อไปนี้เป็นคณะกรรมการการตรวจรับพัสดุ',L+42,y,{size:FS}); y+=LH;
   for(const [n,nm,role] of [['7.1',t.chair,'ประธาน'],['7.2',t.c2,'กรรมการ'],['7.3',t.c3,'กรรมการ']]){ await D.text(n,L+42,y,{size:FS}); await D.text(nm,L+70,y,{size:FS,maxW:250}); await D.text(role,L+330,y,{size:FS}); y+=LH; }
   y+=2; await D.text('จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ',L+60,y,{size:FS}); y+=LH*1.9;
-  const cx1=L+118, cx2=R-112;
-  for(const [a,b] of [['ลงชื่อ ..................................................','ลงชื่อ ..................................................'],[`( ${t.sci} )`,`( ${t.head} )`],[`ผู้ขอซื้อขอจ้าง${t.phone?'  โทรศัพท์ '+t.phone:''}`,'หัวหน้าหน่วยงาน'],['......../......../........','......../......../........']]){ await D.text(a,cx1,y,{size:FS,align:'center',maxW:230}); await D.text(b,cx2,y,{size:FS,align:'center',maxW:220}); y+=LH; }
-  const ny=Math.max(y+8,D.H-30); const nw=await D.text('หมายเหตุ',L,ny,{size:10.5,bold:true}); D.line(L,ny+2,L+nw,ny+2,0.5); await D.text(' : กรณีวงเงินจัดซื้อ/จัดจ้างไม่เกิน 100,000 บาท จะแต่งตั้งบุคคลเพียงคนเดียวก็สามารถกระทำได้',L+nw,ny,{size:10.5});
+  const cx1=L+130, cx2=R-125;
+  for(const [a,b] of [['ลงชื่อ ..................................................','ลงชื่อ ..................................................'],[`( ${t.sci} )`,`( ${t.head} )`],[`ผู้ขอซื้อขอจ้าง${t.phone?'  โทรศัพท์ '+t.phone:''}`,'หัวหน้าหน่วยงาน'],['......../......../........','......../......../........']]){ const bold=/^\(/.test(a); await D.text(a,cx1,y,{size:FS2,bold,align:'center',maxW:240}); await D.text(b,cx2,y,{size:FS2,bold,align:'center',maxW:240}); y+=LH; }
+  const ny=Math.max(y+8,D.H-26); const nw=await D.text('หมายเหตุ',L,ny,{size:FS,bold:true}); D.line(L,ny+2,L+nw,ny+2,0.5); await D.text(' : กรณีวงเงินจัดซื้อ/จัดจ้างไม่เกิน 100,000 บาท จะแต่งตั้งบุคคลเพียงคนเดียวก็สามารถกระทำได้',L+nw,ny,{size:12});
   await D.save(torFile(g,'pdf'));
+  } finally { PDF_FAMILY=prevF; }
 }

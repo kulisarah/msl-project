@@ -12,7 +12,11 @@ async function ensureFonts(){ try{ await Promise.all([...[400,700].flatMap(w=>[d
 
 const PX = 5; // pixels per PDF point (~360 dpi)
 const _mctx = document.createElement('canvas').getContext('2d');
-function fontStr(size,bold){ return `${bold?700:400} ${size*PX}px Sarabun, 'TH Sarabun New', sans-serif`; }
+let PDF_FAMILY = "Sarabun, 'TH Sarabun New', sans-serif"; /* เปลี่ยนชั่วคราวได้ เช่น TOR ใช้ TH Sarabun New ตามแบบฟอร์ม */
+function fontStr(size,bold){ return `${bold?700:400} ${size*PX}px ${PDF_FAMILY}`; }
+let _thsP=null;
+function loadTHSarabun(){ if(_thsP) return _thsP; _thsP=(async()=>{ const F=[['vendor/fonts/THSarabunNew.woff','400'],['vendor/fonts/THSarabunNew-Bold.woff','700']];
+  for(const [u,w] of F){ const f=new FontFace('THSarabunNew',`url(${u})`,{weight:w}); await f.load(); document.fonts.add(f); } })().catch(e=>{ _thsP=null; throw e; }); return _thsP; }
 function measure(text,size,bold){ _mctx.font=fontStr(size,bold); return _mctx.measureText(text).width/PX; }
 function wrapThai(text,size,bold,maxW){
   const seg = (window.Intl&&Intl.Segmenter) ? [...new Intl.Segmenter('th',{granularity:'word'}).segment(text)].map(s=>s.segment) : text.split('');
