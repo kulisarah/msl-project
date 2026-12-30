@@ -265,3 +265,8 @@ tr.editing td{background:#fff3e0}
 .rc-n{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--p100);color:var(--p700);font-weight:700;font-size:12px;align-items:center;justify-content:center}
 .rc-text{white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto;background:var(--p50);padding:8px;border-radius:8px}
 @media(max-width:800px){.rc-grid{grid-template-columns:1fr}.rc-img{max-height:40vh}}
+
+.rc-hid{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+.rc-camwrap{position:relative;background:#000;border-radius:12px;overflow:hidden;max-height:62vh;display:flex;justify-content:center}
+.rc-camwrap video{width:100%;max-height:62vh;object-fit:contain;display:block}
+.rc-guide{position:absolute;inset:6%;border:2px dashed rgba(255,255,255,.8);border-radius:10px;pointer-events:none}

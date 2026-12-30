@@ -57,12 +57,15 @@ function cleanForOcr(src){ const cv=document.createElement('canvas'); cv.width=s
   x.putImageData(im,0,0); return cv; }
 /* เปิดหน้าต่างตรวจใบเสร็จ — onUse({docType, amount, date, book, transfer}) ถ้าเรียกจากหน้ากรอกบิล */
 function receiptChecker(onUse){
-  let state=null, worker=null, previewUrl='';
+  let state=null, worker=null, previewUrl='', stream=null;
   const m=modal('ตรวจใบเสร็จว่าสมบูรณ์หรือไม่',`<p class="small muted" style="margin-top:0">ถ่ายรูปหรือเลือกไฟล์ใบเสร็จ ระบบอ่านข้อความ<b>ในเครื่องนี้</b>แล้วเทียบกับเกณฑ์ใบเสร็จที่สมบูรณ์ 10 ข้อ · <b>รูปไม่ถูกอัปโหลดหรือบันทึกในแอป</b> ปิดหน้าต่างแล้วรูปจะหายไป</p>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn o" style="cursor:pointer">📷 ถ่ายรูปใบเสร็จ<input type="file" accept="image/*" capture="environment" id="rc-cam" hidden></label><label class="btn g" style="cursor:pointer">${icon('up')}เลือกไฟล์ (รูป/PDF)<input type="file" accept="image/*,application/pdf" id="rc-file" hidden></label></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn o" id="rc-cambtn">📷 ถ่ายรูปใบเสร็จ</button><input type="file" accept="image/*" capture="environment" id="rc-cam" class="rc-hid"><label class="btn g" style="cursor:pointer">${icon('up')}เลือกไฟล์ (รูป/PDF)<input type="file" accept="image/*,application/pdf" id="rc-file" class="rc-hid"></label></div>
     <div id="rc-body" style="margin-top:12px"></div>`,{wide:true,foot:`<button class="btn g" data-no>ปิด</button>`});
-  const cleanup=()=>{ if(previewUrl){ URL.revokeObjectURL(previewUrl); previewUrl=''; } if(worker){ try{ worker.terminate(); }catch(e){} worker=null; } state=null; };
+  const stopCam=()=>{ if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } };
+  const cleanup=()=>{ stopCam(); if(previewUrl){ URL.revokeObjectURL(previewUrl); previewUrl=''; } if(worker){ try{ worker.terminate(); }catch(e){} worker=null; } state=null; };
   $('[data-no]',m.el).onclick=()=>{ cleanup(); m.close(); };
+  $('[data-close]',m.el).addEventListener('click',cleanup);
+  m.el.parentNode.addEventListener('mousedown',e=>{ if(e.target===m.el.parentNode) cleanup(); });
   const body=$('#rc-body',m.el);
   const verdict=()=>{ const ok=RC_ITEMS.every(it=>state.ck[it.k]); const miss=RC_ITEMS.filter(it=>!state.ck[it.k]);
     const noTax=!state.ck.tax||!state.ck.buyer;
@@ -83,7 +86,7 @@ function receiptChecker(onUse){
   const run=async file=>{ if(!file) return; cleanup();
     body.innerHTML=`<div class="small" id="rc-st">กำลังเตรียมรูป…</div><div class="pgbar"><i id="rc-pg" style="width:3%"></i></div><p class="small muted">ครั้งแรกระบบต้องโหลดตัวอ่านภาษาไทย (~5 MB) ครั้งต่อไปจะเร็วขึ้น</p>`;
     const st=t=>{ const e=$('#rc-st',m.el); if(e) e.textContent=t; }, pg=p=>{ const e=$('#rc-pg',m.el); if(e) e.style.width=Math.max(3,Math.round(p*100))+'%'; };
-    try{ const cv=await receiptToCanvas(file); const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.9)); previewUrl=URL.createObjectURL(blob);
+    try{ const cv=(file instanceof HTMLCanvasElement)?file:await receiptToCanvas(file); const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.9)); previewUrl=URL.createObjectURL(blob);
       st('กำลังโหลดตัวอ่านใบเสร็จ…'); const T=await loadTess();
       worker=await T.createWorker(['tha','eng'],1,{workerPath:'vendor/tess/worker.min.js', corePath:'vendor/tess/core', langPath:'vendor/tess/lang', gzip:true,
         logger:x=>{ if(x.status==='recognizing text'){ st('กำลังอ่านข้อความในใบเสร็จ… '+Math.round(x.progress*100)+'%'); pg(0.35+0.65*x.progress); } else if(/load|init/.test(x.status)){ st('กำลังโหลดตัวอ่านภาษาไทย…'); pg(0.05+0.3*(x.progress||0)); } }});
@@ -92,5 +95,21 @@ function receiptChecker(onUse){
       state={text, R:A.R, val:A.val, ck}; draw();
     }catch(e){ body.innerHTML=`<div class="note" style="border-color:var(--bad)">อ่านใบเสร็จไม่สำเร็จ: ${esc(e.message||e)}<br><span class="small">ลองถ่ายใหม่ให้ใบเสร็จเต็มกรอบ แสงพอ และไม่เอียง หรือตรวจตามเกณฑ์ 10 ข้อด้วยตา</span></div>`; }
   };
-  $('#rc-cam',m.el).onchange=e=>run(e.target.files[0]); $('#rc-file',m.el).onchange=e=>run(e.target.files[0]);
+  $('#rc-cam',m.el).onchange=e=>{ run(e.target.files[0]); e.target.value=''; };
+  /* เปิดกล้องในแอป — ภาพอยู่ในหน่วยความจำเท่านั้น */
+  $('#rc-cambtn',m.el).onclick=async()=>{
+    if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){ $('#rc-cam',m.el).click(); return; }
+    cleanup(); body.innerHTML='<div class="small">กำลังเปิดกล้อง… ถ้ามีหน้าต่างถามสิทธิ์ ให้กด "อนุญาต"</div>';
+    try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1920}},audio:false}); }
+    catch(e){ stopCam(); const denied=/NotAllowed|Permission|Security/i.test(e.name||'');
+      body.innerHTML=`<div class="note" style="border-color:var(--bad)">${denied?'แอปยังไม่ได้รับอนุญาตให้ใช้กล้อง — กดรูปแม่กุญแจ/ⓘ ข้างที่อยู่เว็บ (หรือ ตั้งค่าเครื่อง › Safari/Chrome › กล้อง) แล้วเลือก "อนุญาต" จากนั้นกดถ่ายรูปอีกครั้ง':'ไม่พบกล้องในเครื่องนี้'}<br><button type="button" class="btn sm o" id="rc-alt" style="margin-top:8px">📷 ใช้แอปกล้อง/เลือกรูปแทน</button></div>`;
+      $('#rc-alt',m.el).onclick=()=>$('#rc-cam',m.el).click(); return; }
+    body.innerHTML=`<div class="rc-camwrap"><video id="rc-v" playsinline autoplay muted></video><div class="rc-guide"></div></div>
+      <p class="small muted" style="text-align:center;margin:6px 0">วางใบเสร็จให้เต็มกรอบ แสงพอ ไม่เอียง แล้วกดถ่าย</p>
+      <div class="row" style="justify-content:center;gap:10px"><button type="button" class="btn g" id="rc-cancel">ยกเลิก</button><button type="button" class="btn" id="rc-shot">📸 ถ่าย</button></div>`;
+    const v=$('#rc-v',m.el); v.srcObject=stream; try{ await v.play(); }catch(e){}
+    $('#rc-cancel',m.el).onclick=()=>{ stopCam(); body.innerHTML=''; };
+    $('#rc-shot',m.el).onclick=()=>{ if(!v.videoWidth) return; const k=Math.min(1,2400/Math.max(v.videoWidth,v.videoHeight)); const cv=document.createElement('canvas'); cv.width=Math.round(v.videoWidth*k); cv.height=Math.round(v.videoHeight*k); cv.getContext('2d').drawImage(v,0,0,cv.width,cv.height); stopCam(); run(cv); };
+  };
+  $('#rc-file',m.el).onchange=e=>{ run(e.target.files[0]); e.target.value=''; };
 }
