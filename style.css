@@ -254,3 +254,14 @@ tr.editing td{background:#fff3e0}
 #busy.ok,#busy.bad{background:transparent;pointer-events:none}
 @keyframes busyslide{0%{left:-40%}100%{left:100%}}
 @media (prefers-reduced-motion:reduce){#busy .busy-bar i{animation:none;width:100%;opacity:.6}}
+
+/* v0.9.6 receipt checker */
+.rc-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;align-items:start}
+.rc-img{border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:70vh;background:#fff}
+.rc-img img{width:100%;display:block}
+.rc-list{display:flex;flex-direction:column;gap:6px}
+.rc-item{display:grid;grid-template-columns:auto auto 1fr;gap:8px;align-items:start;border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;background:#fff}
+.rc-item.on{border-color:var(--ok);background:#f1faf4}
+.rc-n{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--p100);color:var(--p700);font-weight:700;font-size:12px;align-items:center;justify-content:center}
+.rc-text{white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto;background:var(--p50);padding:8px;border-radius:8px}
+@media(max-width:800px){.rc-grid{grid-template-columns:1fr}.rc-img{max-height:40vh}}

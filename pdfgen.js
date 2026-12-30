@@ -149,7 +149,8 @@ const PDFGEN = {
     // ผู้ซื้อ/จ้าง = นักวิทยาศาสตร์ผู้ดูแลกลุ่ม (ช่องซ้ายล่าง ในวงเล็บ)
     if(g.sciId) await D.text(uname(g.sciId), 157.3, 688.3, {size:12, align:'center', maxW:112, color:'#000'});
     // กรรมการตรวจรับที่ตั้งไว้ต่อนักวิทย์ (ตั้งค่า › กรรมการตรวจรับในแบบ พ.7)
-    const cm=(DB.settings.p7Committee||[]).find(r=>r.sciId===g.sciId&&r.branch===g.branch)||(DB.settings.p7Committee||[]).find(r=>r.sciId===g.sciId&&r.branch==='all');
+    const own=(user(g.sciId).p7Committee||[]), adm=(DB.settings.p7Committee||[]).filter(r=>r.sciId===g.sciId);
+    const cm=own.find(r=>r.branch===g.branch)||own.find(r=>r.branch==='all')||adm.find(r=>r.branch===g.branch)||adm.find(r=>r.branch==='all');
     if(cm){ if(cm.right) await D.text(cm.right, 384, 507.6, {size:11.5, align:'center', maxW:112, color:'#000'}); if(cm.below) await D.text(cm.below, 157.5, 565.6, {size:11.5, align:'center', maxW:112, color:'#000'}); }
     // รหัสวิชาในแบบ พ.7: ถ้าไม่ตรงกับหน้าตั้งค่า ให้ปิดทับและพิมพ์รหัสปัจจุบัน
     const code=((DB.settings.courses||{})[g.branch]||{}).code;

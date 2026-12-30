@@ -664,7 +664,7 @@ PAGES.claims = (el,args) => {
   const act=c=>!['transferred','cancelled'].includes(c.status);
   const list=C.filter(c=>(claimTab==='all'||(claimTab==='active'?act(c):!act(c)))&&(!q||c.ref.toLowerCase().includes(q)||(group(c.groupId)?.code||'').toLowerCase().includes(q))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   const canNew=['student','advisor'].includes(myRole()), canBack=['admin','sci','head'].includes(myRole());
-  el.innerHTML=`<div class="head-row"><div><h1>เงินสดย่อย</h1><p class="sub">ยื่นเบิกได้ไม่จำกัดครั้งตลอดปีงบประมาณ · หักงบเมื่อนักวิทย์ส่งการเงิน (ตามยอดที่ให้เบิก)</p></div>${canBack?`<button class="btn g" id="backfill">${icon('plus')}บันทึกการเบิกย้อนหลัง</button>`:''}${canNew?`<a class="btn o" href="#/claims/new">${icon('plus')}ยื่นเบิกเงินสดย่อย</a>`:''}</div>
+  el.innerHTML=`<div class="head-row"><div><h1>เงินสดย่อย</h1><p class="sub">ยื่นเบิกได้ไม่จำกัดครั้งตลอดปีงบประมาณ · หักงบเมื่อนักวิทย์ส่งการเงิน (ตามยอดที่ให้เบิก)</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn g" id="rcstand">🔍 ตรวจใบเสร็จ</button>${canBack?`<button class="btn g" id="backfill">${icon('plus')}บันทึกการเบิกย้อนหลัง</button>`:''}${canNew?`<a class="btn o" href="#/claims/new">${icon('plus')}ยื่นเบิกเงินสดย่อย</a>`:''}</div></div>
   <div class="row between" style="margin-bottom:12px"><div class="tabs" style="margin:0">${[['active','กำลังดำเนินการ'],['done','เสร็จสิ้น'],['all','ทั้งหมด']].map(([k,t])=>`<button data-t="${k}" class="${claimTab===k?'on':''}">${t}</button>`).join('')}</div>
   <input type="text" id="q" placeholder="ค้นหารหัสอ้างอิง เช่น PC-ATM-2570Q1-001" value="${esc(PAGES.claims._q||'')}" style="max-width:340px"></div>
   ${list.length?`<div class="items">${list.map(c=>{const g=group(c.groupId)||{}; const s=CLAIM_ST[c.status]; return `<div class="item click" data-go="${c.id}"><div><div class="t">${esc(c.ref)}${c.backfill?' <span class="chip">บันทึกย้อนหลัง</span>':''}</div><div class="m">${esc(g.code)} · ยื่นโดย ${esc(uname(c.claimantId))} · ${thDate(c.createdAt)} · ${c.lines.length} รายการ</div></div><div class="right"><div class="num" style="font-weight:700">${money(c.status==='transferred'?c.transferredAmount:claimTotal(c))} บาท</div><span class="chip ${s.c}">${s.t}</span></div></div>`;}).join('')}</div>`:'<div class="empty">ไม่มีรายการ</div>'}`;
@@ -672,6 +672,7 @@ PAGES.claims = (el,args) => {
   const qi=$('#q'); qi.oninput=()=>{ PAGES.claims._q=qi.value; clearTimeout(qi._t); qi._t=setTimeout(()=>{ rerender(); const n=$('#q'); n.focus(); n.setSelectionRange(n.value.length,n.value.length); },350); };
   $$('[data-go]').forEach(d=>d.onclick=()=>location.hash='#/claims/'+d.dataset.go);
   const bf=$('#backfill'); if(bf) bf.onclick=()=>backfillDialog();
+  const rs=$('#rcstand'); if(rs) rs.onclick=()=>receiptChecker(null);
 };
 function sortedLines(lines){ return lines.slice().sort((a,b)=>(DOC_ORDER[a.docType]-DOC_ORDER[b.docType])||String(a.date).localeCompare(String(b.date))||String(a.book).localeCompare(String(b.book),'th',{numeric:true})); }
 function checklistFor(c){
@@ -700,7 +701,7 @@ function claimEditor(el, c){
     <div class="card"><div class="head-row" style="margin-bottom:6px"><h2 style="margin:0">รายการใบเสร็จ (${c.lines.length})</h2><button class="btn o" id="addl" ${ed?'disabled':''}>${icon('plus')}เพิ่มรายการ</button></div>
     <p class="small muted" style="margin-top:0">${sciMode?'ตรวจให้ตรงกับเอกสารตัวจริง กดแก้ไขเพื่อแก้รายละเอียด และใส่เลขอ้างอิงของมหาวิทยาลัยในตารางให้ครบทุกรายการ':'กรอกทีละใบเสร็จ แล้วกด "บันทึกรายการ" — รายการจะย้ายลงไปรอในตารางด้านล่าง ถ้ามีใบต่อไปกด "เพิ่มรายการ"'}</p>
     ${ed?(()=>{ const l=ed.l; return `<div class="entry" id="entry"><div class="row between" style="margin-bottom:8px"><b>${ed.idx<0?'รายการใหม่ (ใบที่ '+(c.lines.length+1)+')':'แก้ไขรายการที่ '+(ed.idx+1)}</b></div><div class="grid g3">
-      <div class="f"><label>ประเภทเอกสาร</label><select data-lf="docType">${Object.entries(DOC_TYPES).map(([k,t])=>`<option value="${k}" ${k===l.docType?'selected':''}>${t}</option>`).join('')}</select></div>
+      <div class="f"><label>ประเภทเอกสาร <a href="javascript:void 0" id="rcchk" class="small" style="margin-left:6px">🔍 ตรวจใบเสร็จ</a></label><select data-lf="docType">${Object.entries(DOC_TYPES).map(([k,t])=>`<option value="${k}" ${k===l.docType?'selected':''}>${t}</option>`).join('')}</select></div>
       <div class="f"><label>หมวดค่าใช้จ่าย</label><select data-lf="category">${cats.map(t=>`<option ${t===l.category?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
       <div class="f"><label>วันที่ในใบเสร็จ</label><input type="date" data-lf="date" value="${esc(l.date)}"></div>
       <div class="f"><label>รายการ (บริษัท ร้านค้า)</label><input type="text" data-lf="vendor" value="${esc(l.vendor)}"></div>
@@ -719,6 +720,7 @@ function claimEditor(el, c){
     <div class="note" style="margin-top:10px">ค่าใช้จ่ายเบิกได้เฉพาะ ค่าวัสดุ อุปกรณ์ สารเคมี วัตถุดิบ ตัวอย่างอาหาร ค่าน้ำมันรถ ค่าถ่ายเอกสาร — ค่าคู่มือต่าง ๆ ค่าที่พัก ค่าใช้จ่ายเกี่ยวกับการถ่ายรูป เบิกไม่ได้</div></div>
     <div class="row"><button class="btn ${isNew?'o':''}" id="save">${isNew?'ส่งคำขอเบิก':'บันทึก'}</button><a class="btn g" href="#/claims${isNew?'':'/'+c.id}">ยกเลิก</a></div>`;
     const g2=$('#grp'); if(g2) g2.onchange=()=>{c.groupId=g2.value; const gg=group(c.groupId); c.coordinatorId=gg.members.includes(ME.id)?ME.id:gg.members[0]; c.coordinatorPhone=undefined; draw();};
+    const rcb=$('#rcchk'); if(rcb) rcb.onclick=()=>receiptChecker(r=>{ ed.l.docType=r.docType; if(r.docType==='full'){ if(!ed.l.amount&&r.amount) ed.l.amount=r.amount; if(r.date) ed.l.date=r.date; if(!ed.l.book&&r.book) ed.l.book=r.book; if(r.transfer) ed.l.pay='transfer'; } toast(r.docType==='full'?'ตั้งเป็นใบเสร็จสมบูรณ์แล้ว — ตรวจตัวเลขที่เติมให้อีกครั้ง':'เปลี่ยนเป็นใบรับรองแทนใบเสร็จแล้ว'); draw(); });
     $$('[data-lf]').forEach(inp=>inp.oninput=inp.onchange=e=>{ const f=inp.dataset.lf; ed.l[f]=f==='amount'?Number(inp.value)||0:inp.value; if(f==='docType'&&e.type==='change') draw(); });
     $$('[data-ur]').forEach(inp=>inp.oninput=()=>{ c.lines[inp.dataset.ur].uniRef=inp.value; });
     const sl=$('#savel'); if(sl) sl.onclick=()=>{ const l=ed.l;
@@ -1163,6 +1165,8 @@ PAGES.mail = el => {
 };
 
 /* ---------- pages: settings ---------- */
+function myP7Row(r){ return `<tr><td><select data-k="br"><option value="all" ${r.branch==='all'?'selected':''}>ทุกสาขาที่ดูแล</option>${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}" ${r.branch===k?'selected':''}>${esc(t)}</option>`).join('')}</select></td>
+  <td><input type="text" data-k="r" value="${esc(r.right||'')}" placeholder="เช่น นางสาว…"></td><td><input type="text" data-k="b" value="${esc(r.below||'')}" placeholder="เช่น นาย…"></td><td><button class="btn sm d" data-myp7del>ลบ</button></td></tr>`; }
 function p7cRow(r,i){ const scis=DB.users.filter(u=>rolesOf(u).includes('sci')).sort((a,b)=>a.name.localeCompare(b.name,'th'));
   return `<tr><td><select data-k="sci"><option value="">— เลือก —</option>${scis.map(u=>`<option value="${u.id}" ${u.id===r.sciId?'selected':''}>${esc(u.name)}</option>`).join('')}</select></td>
     <td><select data-k="br"><option value="all" ${r.branch==='all'?'selected':''}>ทุกสาขา</option>${Object.entries(BRANCHES).map(([k,t])=>`<option value="${k}" ${r.branch===k?'selected':''}>${esc(t)}</option>`).join('')}</select></td>
@@ -1179,7 +1183,7 @@ PAGES.settings = el => {
   <div class="card"><h2>หมวดค่าใช้จ่าย</h2><p class="small muted" style="margin-top:-6px">หนึ่งบรรทัดต่อหนึ่งหมวด เรียงตามลำดับที่จะแสดงในใบปะหน้า</p><textarea id="cats" rows="10">${esc(S.categories.join('\n'))}</textarea></div>
   <div class="card"><h2>เช็กลิสต์หลักฐาน</h2><textarea id="chk" rows="6">${esc(S.checklist.join('\n'))}</textarea></div>
   <div class="card"><h2>แบบ พ.7 ต้นฉบับ</h2><p class="small muted" style="margin-top:-6px">ระบบพิมพ์ยอดเงินทับบนไฟล์ต้นฉบับ ถ้าเปลี่ยนไฟล์เป็นฉบับใหม่ ให้ทดลองดาวน์โหลดจากหน้าคำขอเบิกเพื่อตรวจว่าตัวเลขลงตรงเส้นประ</p>${Object.keys(BRANCHES).map(b=>`<div class="row" style="margin-bottom:8px"><b style="width:60px">${b==='RX'?'Rx':b}</b><a class="btn sm g" href="${esc(S.forms['p7_'+b])}" target="_blank" rel="noopener">ดูไฟล์ปัจจุบัน</a><label class="btn sm g" style="margin:0">เปลี่ยนไฟล์ (PDF)<input type="file" accept="application/pdf" data-p7="${b}" hidden></label></div>`).join('')}</div>
-  <div class="card"><h2>กรรมการตรวจรับในแบบ พ.7</h2><p class="small muted" style="margin-top:-6px">ระบบพิมพ์ชื่อกรรมการในวงเล็บบน พ.7 ของกลุ่มที่นักวิทย์คนนั้นดูแล ช่องประธานกรรมการเว้นไว้ให้อาจารย์ที่ปรึกษา</p>
+  <div class="card"><h2>กรรมการตรวจรับในแบบ พ.7 (กำหนดแทนนักวิทย์)</h2><p class="small muted" style="margin-top:-6px">นักวิทย์ตั้งกรรมการของตัวเองได้ที่หน้าโปรไฟล์ ซึ่งจะใช้ก่อนเสมอ · ตารางนี้ใช้เมื่อนักวิทย์ยังไม่ได้ตั้งเอง</p>
     <div class="tw"><table class="up-st"><thead><tr><th>นักวิทย์ผู้ดูแลกลุ่ม</th><th>สาขา</th><th>กรรมการ (ช่องขวาของประธาน)</th><th>กรรมการ (ช่องใต้ประธาน)</th><th></th></tr></thead><tbody id="p7c">${(S.p7Committee||[]).map((r,i)=>p7cRow(r,i)).join('')}</tbody></table></div>
     <button class="btn sm g" id="p7cadd" style="margin-top:8px">${icon('plus')}เพิ่มชุดกรรมการ</button></div>
   <button class="btn" id="save">บันทึกการตั้งค่า</button>`;
@@ -1247,9 +1251,16 @@ PAGES.profile = el => {
   :`<div class="card"><div class="row" style="align-items:flex-start;gap:20px">${avatar(ME,'lg')}<div style="flex:1;min-width:240px">${info}</div></div></div>`}
   ${(ME.trainings||[]).length?`<div class="card"><h2>การอบรมการใช้เครื่องมือ</h2><div class="items">${ME.trainings.map(t=>`<div class="item"><div><div class="t">${esc(t.instrument)}</div><div class="m">ผ่านการอบรมเมื่อ ${thDate(t.date)} · ผู้สอน ${esc(uname(t.sciId))}${t.selfUse?' · <b style="color:var(--ok)">อนุญาตให้ใช้งานด้วยตนเองได้</b>':''}</div></div></div>`).join('')}</div></div>`:''}
   ${pushCard()}
+  ${rolesOf(ME).includes('sci')?`<div class="card"><h2>กรรมการตรวจรับในแบบ พ.7 ของฉัน</h2><p class="small muted" style="margin-top:-6px">ระบบพิมพ์ชื่อกรรมการในวงเล็บบน พ.7 ของกลุ่มที่คุณดูแล (ช่องประธานกรรมการเว้นให้อาจารย์ที่ปรึกษา) · ตั้งแยกตามสาขาได้ แก้ไขได้ตลอด</p>
+    <div class="tw"><table class="up-st"><thead><tr><th>สาขา</th><th>กรรมการ (ช่องขวาของประธาน)</th><th>กรรมการ (ช่องใต้ประธาน)</th><th></th></tr></thead><tbody id="myp7">${(ME.p7Committee||[]).map(r=>myP7Row(r)).join('')}</tbody></table></div>
+    <div class="row" style="margin-top:8px"><button class="btn sm g" id="myp7add">${icon('plus')}เพิ่มชุดกรรมการ</button><button class="btn sm" id="myp7save">${icon('check')}บันทึกกรรมการ</button></div></div>`:''}
   <div class="card"><h2>เปลี่ยนรหัสผ่าน</h2><div class="grid g2"><div class="f"><label>รหัสผ่านใหม่</label><input id="p1" type="password" autocomplete="new-password"></div><div class="f"><label>ยืนยัน</label><input id="p2" type="password" autocomplete="new-password"></div></div><button class="btn g" id="cp">เปลี่ยนรหัสผ่าน</button></div>`;
   if(last&&!last.seen&&!pend){ last.seen=true; Store.put('profileReqs',last); }
   const eb=$('#edit'); if(eb) eb.onclick=()=>{ PAGES.profile._edit=true; rerender(); }; bindPush(el);
+  const pbind=()=>$$('[data-myp7del]').forEach(b=>b.onclick=()=>b.closest('tr').remove()); pbind();
+  const pa=$('#myp7add'); if(pa) pa.onclick=()=>{ $('#myp7').insertAdjacentHTML('beforeend',myP7Row({branch:'all',right:'',below:''})); pbind(); };
+  const ps=$('#myp7save'); if(ps) ps.onclick=async()=>{ const rows=$$('#myp7 tr').map(tr=>({branch:$('[data-k="br"]',tr).value, right:$('[data-k="r"]',tr).value.trim(), below:$('[data-k="b"]',tr).value.trim()})).filter(r=>r.right||r.below);
+    const u=JSON.parse(JSON.stringify(ME)); u.p7Committee=rows; await Store.put('users',u); ME=DB.users.find(x=>x.id===u.id)||u; toast('บันทึกกรรมการแล้ว — ใช้กับ พ.7 ที่สร้างจากนี้'); rerender(); };
   if(edit){
     const showPh=()=>{ $('#phv').innerHTML=avatar(Object.assign({},ME,{photo}),'lg'); };
     $('#ph').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; if(!/^image\//.test(f.type)){ toast('เลือกไฟล์รูปภาพ'); return; }
